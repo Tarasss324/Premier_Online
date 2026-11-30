@@ -9,7 +9,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Bogus" Version="35.6.5" />
     <PackageReference Include="DotNetEnv" Version="3.2.0" />
     <PackageReference Include="Allure.NUnit" Version="2.15.0" />
     <PackageReference Include="Microsoft.Playwright.NUnit" Version="1.64.1" />
