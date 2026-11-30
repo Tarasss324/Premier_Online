@@ -18,7 +18,9 @@ public class HeaderTests : UiTestBase
     public async Task MobileMenuOpens()
     {
         await Page.SetViewportSizeAsync(390, 844);
-        await Header.OpenMobileMenuAsync();
+        await Click.ClickAsync(
+            Header.MenuButton,
+            "Mobile menu button");
         await Expect(Header.MobileMenu).ToBeVisibleAsync();
         await Expect(Header.MobileMenuNavigation).ToBeVisibleAsync();
         await Expect(Header.MobileMenuEventsLink).ToBeVisibleAsync();
@@ -38,7 +40,10 @@ public class HeaderTests : UiTestBase
     [TestCase("Help", "/#help")]
     public async Task HeaderLinkNavigatesCorrectly(string linkName, string expectedPath)
     {
-        await Header.ClickHeaderLinkAsync(linkName);
+        await Click.ClickAsync(
+            Header.HeaderLink(linkName),
+            $"Header link: {linkName}");
+
         await Expect(Page).ToHaveURLAsync($"{TestConfig.BaseUrl}{expectedPath}");
     }
 }

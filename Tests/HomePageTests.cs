@@ -17,7 +17,10 @@ public class HomePageTests : UiTestBase
     [Test]
     public async Task ArabicLanguageIsApplied()
     {
-        await Header.ClickHeaderLinkAsync("عربى");
+        await Click.ClickAsync(
+            Header.HeaderLink("عربى"),
+            "Arabic language link");
+
         await Expect(Home.Html).ToHaveAttributeAsync("dir", "rtl");
         await Expect(Header.SearchInput).ToHaveAttributeAsync("placeholder", "البحث عن طريق اسم الحدث أو المنظم");
         await Expect(Header.HeaderLink("الفعاليات")).ToBeVisibleAsync();

@@ -20,9 +20,12 @@ public class RegistrationTests : UiTestBase
             await Expect(form.FirstName).ToHaveValueAsync(data.FirstName);
             await Expect(form.LastName).ToHaveValueAsync(data.LastName);
             await Expect(form.Email).ToHaveValueAsync(data.Email);
-            var passwords = await form.PasswordsMatchAsync(data.Password, data.Password);
-            Assert.That(passwords.PasswordMatches, Is.True, "Password was filled correctly.");
-            Assert.That(passwords.RepeatedPasswordMatches, Is.True, "Repeated password was filled correctly.");
+            await Click.ShouldHaveValueAsync(form.Password, data.Password, "Password field", isSensitive: true);
+            await Click.ShouldHaveValueAsync(
+                form.RepeatPassword,
+                data.Password,
+                "Repeat password field",
+                isSensitive: true);
             await AttachScreenshotAsync("Registration field values verified");
         });
     }
@@ -35,7 +38,9 @@ public class RegistrationTests : UiTestBase
         var data = RegistrationData.Create();
         var form = Registration.Form;
         await FillRegistrationFormAsync(data);
-        await AllureApi.Step("Submit the registration form", () => form.SubmitAsync());
+        await AllureApi.Step(
+            "Submit the registration form",
+            () => Click.ClickAsync(form.ContinueButton, "Continue button"));
 
         await AllureApi.Step("Verify successful registration and the email activation instruction", async () =>
         {
@@ -52,8 +57,9 @@ public class RegistrationTests : UiTestBase
     {
         await OpenRegistrationFormAsync();
         await FillRegistrationFormAsync(RegistrationData.Create(), "DifferentPass123");
-        await AllureApi.Step("Submit the registration form with different passwords",
-            () => Registration.Form.SubmitAsync());
+        await AllureApi.Step(
+            "Submit the registration form with different passwords",
+            () => Click.ClickAsync(Registration.Form.ContinueButton, "Continue button"));
 
         await AllureApi.Step("Verify the password mismatch validation message", async () =>
         {
@@ -74,7 +80,16 @@ public class RegistrationTests : UiTestBase
             ? "Fill the registration form with valid data"
             : "Fill the registration form with different passwords", async () =>
         {
-            await Registration.Form.FillAsync(data, repeatedPassword);
+            var form = Registration.Form;
+            await Click.FillAsync(form.FirstName, data.FirstName, "First name");
+            await Click.FillAsync(form.LastName, data.LastName, "Last name");
+            await Click.FillAsync(form.Email, data.Email, "Email");
+            await Click.FillAsync(form.Password, data.Password, "Password", isSensitive: true);
+            await Click.FillAsync(
+                form.RepeatPassword,
+                repeatedPassword ?? data.Password,
+                "Repeat password",
+                isSensitive: true);
             await AttachScreenshotAsync("Registration form after data entry");
         });
 }

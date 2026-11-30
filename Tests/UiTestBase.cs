@@ -7,6 +7,8 @@ using NUnit.Framework.Interfaces;
 using TestProject.Components;
 using TestProject.Config;
 using TestProject.Pages;
+using TestProject.Action;
+using NUnit.Framework.Internal;
 
 namespace TestProject.Tests;
 
@@ -18,22 +20,29 @@ public abstract class UiTestBase : PageTest
     protected HeaderComponent Header { get; private set; } = null!;
     protected RegistrationPage Registration { get; private set; } = null!;
     protected SignInPage SignIn { get; private set; } = null!;
+    protected BasePage Click { get; private set; } = null!;
 
-    public override BrowserNewContextOptions ContextOptions() => new()
+
+
+    public override BrowserNewContextOptions ContextOptions()
     {
-        ViewportSize = new ViewportSize { Width = 1280, Height = 720 },
-        Locale = "en-US"
-    };
+        return new()
+        {
+            ViewportSize = new ViewportSize { Width = 1280, Height = 720 },
+            Locale = "en-US"
+        };
+    }
 
     [SetUp]
     public async Task OpenHomePageAsync()
     {
         // Validate the configured environment before sending any requests.
         _ = TestConfig.BaseUrl;
+        Click = new BasePage(Page, TestLogger.For<BasePage>());
         Home = new HomePage(Page);
         Header = new HeaderComponent(Page);
-        Registration = new RegistrationPage(Page);
-        SignIn = new SignInPage(Page);
+        Registration = new RegistrationPage(Page, Click);
+        SignIn = new SignInPage(Page, Click);
         await AllureApi.Step("Open the home page", () => Home.OpenHomePageAsync());
     }
 

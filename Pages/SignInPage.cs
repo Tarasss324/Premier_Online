@@ -1,10 +1,11 @@
 using System.Text.RegularExpressions;
 using Microsoft.Playwright;
+using TestProject.Action;
 using TestProject.Components;
 
 namespace TestProject.Pages;
 
-public sealed class SignInPage(IPage page)
+public sealed class SignInPage(IPage page, BasePage click)
 {
     public const string LoginUrlPattern = @"(?:action/dologin|login\.php)";
     public SignInFormComponent Form { get; } = new(page);
@@ -14,8 +15,12 @@ public sealed class SignInPage(IPage page)
 
     public async Task OpenAsync()
     {
-        await new HeaderComponent(page).ClickSignInAsync();
+        var header = new HeaderComponent(page);
+        await click.ClickAsync(header.SignInLink, "Sign in link");
         await Assertions.Expect(page).ToHaveURLAsync(new Regex(LoginUrlPattern));
-        await Form.ExpectReadyAsync();
+        await click.ShouldBeVisibleAsync(Form.Heading, "Sign in heading");
+        await click.ShouldBeVisibleAsync(Form.Email, "Email field");
+        await click.ShouldBeVisibleAsync(Form.Password, "Password field");
+        await click.ShouldBeVisibleAsync(Form.SignInButton, "Sign in button");
     }
 }
