@@ -5,7 +5,7 @@ using TestProject.Components;
 
 namespace TestProject.Pages;
 
-public sealed class RegistrationPage(IPage page, BasePage click)
+public sealed class RegistrationPage(IPage page, Clicker click)
 {
     public RegistrationFormComponent Form { get; } = new(page);
 

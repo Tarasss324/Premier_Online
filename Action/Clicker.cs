@@ -5,12 +5,12 @@ using static Microsoft.Playwright.Assertions;
  
 namespace TestProject.Action;
  
-public class BasePage
+public class Clicker
 {
     protected readonly IPage Page;
     protected readonly ILogger Logger;
 
-    public BasePage(IPage page, ILogger logger)
+    public Clicker(IPage page, ILogger logger)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(logger);
@@ -57,7 +57,7 @@ public class BasePage
 
             var urlWaitTask = Page.WaitForURLAsync(urlPattern);
             await locator.ClickAsync(options);
-            await urlWaitTask;
+            await Page.WaitForURLAsync(urlPattern);
             Logger.LogDebug("Navigated -> {Url}", Page.Url);
         }
         catch (Exception exception)
@@ -288,6 +288,8 @@ public class BasePage
     private async Task EnsureEditableAsync(ILocator locator, string elementName)
     {
         await ShouldBeVisibleAsync(locator, elementName);
+
+        await locator.DblClickAsync();
         await Expect(locator).ToBeEditableAsync();
     }
 }

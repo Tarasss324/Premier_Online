@@ -5,7 +5,7 @@ using TestProject.Components;
 
 namespace TestProject.Pages;
 
-public sealed class SignInPage(IPage page, BasePage click)
+public sealed class SignInPage(IPage page, Clicker click)
 {
     public const string LoginUrlPattern = @"(?:action/dologin|login\.php)";
     public SignInFormComponent Form { get; } = new(page);

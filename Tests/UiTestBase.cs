@@ -20,7 +20,7 @@ public abstract class UiTestBase : PageTest
     protected HeaderComponent Header { get; private set; } = null!;
     protected RegistrationPage Registration { get; private set; } = null!;
     protected SignInPage SignIn { get; private set; } = null!;
-    protected BasePage Click { get; private set; } = null!;
+    protected Clicker Click { get; private set; } = null!;
 
 
 
@@ -38,7 +38,7 @@ public abstract class UiTestBase : PageTest
     {
         // Validate the configured environment before sending any requests.
         _ = TestConfig.BaseUrl;
-        Click = new BasePage(Page, TestLogger.For<BasePage>());
+        Click = new Clicker(Page, TestLogger.For<Clicker>());
         Home = new HomePage(Page);
         Header = new HeaderComponent(Page);
         Registration = new RegistrationPage(Page, Click);

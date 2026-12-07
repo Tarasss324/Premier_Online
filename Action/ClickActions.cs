@@ -3,7 +3,7 @@ using Microsoft.Playwright;
 namespace TestProject.Action
 {
     public sealed class ClickActions(IPage page)
-        : BasePage(page, TestLogger.For<ClickActions>())
+        : Clicker(page, TestLogger.For<ClickActions>())
     {
         public Task ByRoleAsync(
             ILocator scope,
