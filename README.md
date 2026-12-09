@@ -34,6 +34,39 @@ TEST_USER_PASSWORD=your-test-password
 
 Для stage вкажіть його окремий хост у `Config/environments.json`, URL у `.env.stage` та запустіть `TEST_ENV=stage dotnet test`. Для local підтримуються localhost, 127.0.0.1 та ::1. Prod URL не можна використовувати під назвою stage або local.
 
+## DemoQA Practice Form
+
+Окремий набір тестів для https://demoqa.com/automation-practice-form:
+
+```sh
+dotnet test --filter TestCategory=DemoQA
+```
+
+Ці тести відкривають DemoQA напряму й не потребують `TEST_ENV`, `BASE_URL` або
+облікових даних Premier Online. Для прогону лише Premier Online можна виключити DemoQA:
+
+```sh
+TEST_ENV=prod ALLOW_PRODUCTION_TESTS=true dotnet test --filter 'TestCategory!=DemoQA'
+```
+
+`PracticeFormComponent` містить локатори, `PracticeFormPage` — відкриття та заповнення,
+`PracticeFormData` — синтетичні дані, `PracticeFormTests` — 15 тестових випадків:
+повне заповнення з картинкою та перевіркою всіх значень у модальному вікні,
+мінімальне заповнення для трьох варіантів статі, пропуск кожного обов’язкового поля,
+невалідні email і телефон, залежність міста від штату. Кліки й введення тексту
+виконуються через універсальний `Clicker`. Для нативних списків календаря та
+завантаження файлу використовуються спеціальні API Playwright. Allure отримує
+скріншот успішного повного заповнення та скріншоти падінь.
+
+Додатковий `ClosingSubmissionResultResetsForm` позначено `Explicit`: під час перевірки
+DemoQA кнопка `Close` залишала модальне вікно відкритим через JavaScript-помилку
+`TypeError: Lr.findDOMNode is not a function`. Це окремий тест для
+відтворення дефекту, який можна запустити явно:
+
+```sh
+dotnet test --filter Name=ClosingSubmissionResultResetsForm
+```
+
 ## Allure report
 
 Перед першим запуском встановіть Allure CLI:
