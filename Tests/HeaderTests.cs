@@ -10,8 +10,8 @@ public class HeaderTests : UiTestBase
     public async Task HeaderIsVisible()
     {
         await Expect(Header.Root).ToBeVisibleAsync();
-        await Expect(Header.Logo).ToHaveAttributeAsync("href", TestConfig.BaseUrl);
-        await Expect(Header.LogoImage).ToHaveAttributeAsync("alt", "Premiere Online");
+        await Expect(Header.Logo).ToHaveAttributeAsync("href", "/");
+        await Expect(Header.LogoImage).ToHaveAttributeAsync("alt", "Premier Online");
     }
 
     [Test]
@@ -31,19 +31,25 @@ public class HeaderTests : UiTestBase
     {
         foreach (var name in new[] { "Events", "Ratings", "Help", "عربى" })
         {
-            await Expect(Header.HeaderLink(name)).ToBeVisibleAsync();
+            await Expect(Header.HeaderItem(name)).ToBeVisibleAsync();
         }
     }
 
     [TestCase("Events", "/calendar")]
-    [TestCase("Ratings", "/event_ratings.php")]
-    [TestCase("Help", "/#help")]
+    [TestCase("Ratings", "/event-ratings")]
     public async Task HeaderLinkNavigatesCorrectly(string linkName, string expectedPath)
     {
         await Click.ClickAsync(
-            Header.HeaderLink(linkName),
+            Header.HeaderItem(linkName),
             $"Header link: {linkName}");
 
         await Expect(Page).ToHaveURLAsync($"{TestConfig.BaseUrl}{expectedPath}");
+    }
+
+    [Test]
+    public async Task HelpOpensSupportChat()
+    {
+        await Click.ClickAsync(Header.HeaderItem("Help"), "Help menu item");
+        await Header.WaitForHelpChatOpenAsync();
     }
 }

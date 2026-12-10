@@ -20,6 +20,18 @@ bin/Debug/net10.0/.playwright/node/darwin-arm64/node bin/Debug/net10.0/.playwrig
 TEST_ENV=prod ALLOW_PRODUCTION_TESTS=true dotnet test
 ```
 
+Щоб запустити лише UI-тести Premier Online, без WordPress API та DemoQA:
+
+```sh
+TEST_ENV=prod ALLOW_PRODUCTION_TESTS=true dotnet test \
+  --filter 'FullyQualifiedName~HomePageTests|FullyQualifiedName~HeaderTests|FullyQualifiedName~SignInTests|FullyQualifiedName~RegistrationTests'
+```
+
+Локатори шапки й форм використовують поточні ролі елементів та атрибути `name`.
+Ratings відкриває `/event-ratings`, а Help — чат підтримки; тест чекає відкриття
+віджета Freshchat. Після успішного входу також допускається вікно
+`Event Email Address Required`, якщо тестовий акаунт потребує доповнення профілю.
+
 Сценарій `RegistrationSucceedsWithValidData` має атрибут `Explicit`: prod відхиляє автоматичну реєстрацію через reCAPTCHA. Перевірки заповнення форми та різних паролів запускаються у звичайному прогоні. Для повної реєстрації потрібне середовище з тестовими ключами reCAPTCHA; після його налаштування цей сценарій можна запустити окремо через `--filter Name=RegistrationSucceedsWithValidData`.
 
 Адреса та облікові дані беруться з `.env.prod` у корені проєкту:
@@ -33,6 +45,25 @@ TEST_USER_PASSWORD=your-test-password
 Змінні процесу мають пріоритет над `.env.prod`. Без облікових даних пропускається лише тест успішного входу; також підтримується `testcredentials.json` з полями `email` та `password`. Обидва файли з секретами ігноруються Git.
 
 Для stage вкажіть його окремий хост у `Config/environments.json`, URL у `.env.stage` та запустіть `TEST_ENV=stage dotnet test`. Для local підтримуються localhost, 127.0.0.1 та ::1. Prod URL не можна використовувати під назвою stage або local.
+
+## WordPress API tests
+
+API-тести для `https://dev.emeli.in.ua/wp-json/wp/v2/` читають облікові дані
+зі змінних процесу або з `.env` у корені проєкту:
+
+```dotenv
+WP_USER=your-wordpress-username
+WP_APP_PASSWORD="your-wordpress-application-password"
+```
+
+Потрібен Application Password, створений у профілі WordPress. Змінні процесу
+мають пріоритет над `.env`. Якщо логін або пароль відсутні чи порожні,
+тести завершуються помилкою конфігурації до створення API-контекстів.
+Для API-тестів не потрібні `TEST_ENV`, `BASE_URL` та облікові дані Premier Online.
+
+```sh
+dotnet test --filter 'FullyQualifiedName~CrudTests|FullyQualifiedName~ValidationTests|FullyQualifiedName~PerformanceTests'
+```
 
 ## DemoQA Practice Form
 

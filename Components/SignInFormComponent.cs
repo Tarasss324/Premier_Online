@@ -5,15 +5,17 @@ namespace TestProject.Components;
 public sealed class SignInFormComponent(IPage page)
 {
     public const string InvalidCredentialsMessage =
-        "Sorry, you were not recognized, please retype your email and password again";
+        "Invalid email or password.";
 
-    private ILocator Root => page.Locator("section.register");
+    private ILocator Root => page.GetByRole(AriaRole.Main);
     internal ILocator Heading => Root.GetByRole(AriaRole.Heading, new() { Name = "Sign in", Exact = true });
     private ILocator Form => Root.Locator("form");
-    internal ILocator Email => Form.Locator("#login_name");
-    internal ILocator Password => Form.Locator("#password");
+    internal ILocator Email => Form.Locator("input[name='email']");
+    internal ILocator Password => Form.Locator("input[name='password']");
     internal ILocator SignInButton => Form.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = true });
-    internal ILocator AuthenticationError => page.Locator(".uk-alert-danger:visible");
-    internal ILocator ValidationErrors => page.Locator(".uk-form-danger:visible, [aria-invalid='true']:visible");
+    internal ILocator AuthenticationError => Form.GetByText(InvalidCredentialsMessage, new() { Exact = true });
+    internal ILocator EmailRequiredMessage => Form.GetByText("Please enter your email address.", new() { Exact = true });
+    internal ILocator PasswordRequiredMessage => Form.GetByText("Please enter your password.", new() { Exact = true });
+    internal ILocator ValidationErrors => Form.Locator(".text-red-500");
 
 }

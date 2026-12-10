@@ -21,7 +21,8 @@ public class SignInTests : UiTestBase
     {
         await SignIn.OpenAsync();
         await Click.ClickAsync(SignIn.Form.SignInButton, "Sign in button");
-        await Expect(SignIn.Form.AuthenticationError).ToContainTextAsync(SignInFormComponent.InvalidCredentialsMessage);
+        await Expect(SignIn.Form.EmailRequiredMessage).ToBeVisibleAsync();
+        await Expect(SignIn.Form.PasswordRequiredMessage).ToBeVisibleAsync();
     }
 
     [Test]
@@ -58,6 +59,8 @@ public class SignInTests : UiTestBase
         await Expect(SignIn.Form.AuthenticationError).ToHaveCountAsync(0);
         await Expect(SignIn.Form.ValidationErrors).ToHaveCountAsync(0);
         // A successful login may first require completing the test account's profile.
-        await Expect(Header.SignOutLink.Or(SignIn.ProfileCompletionHeading).First).ToBeVisibleAsync();
+        await Expect(Header.SignOutLink
+            .Or(SignIn.ProfileCompletionHeading)
+            .Or(SignIn.EventEmailRequiredHeading).First).ToBeVisibleAsync();
     }
 }

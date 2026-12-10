@@ -4,17 +4,17 @@ namespace TestProject.Components;
 
 public sealed class RegistrationFormComponent(IPage page)
 {
-    private ILocator Root => page.Locator("section.register");
+    private ILocator Root => page.GetByRole(AriaRole.Main);
+    private ILocator Form => Root.Locator("form");
     internal ILocator Heading => Root.GetByRole(AriaRole.Heading, new() { Name = "Create Account", Exact = true });
-    internal ILocator FirstName => Root.Locator("#first_name");
-    internal ILocator LastName => Root.Locator("#last_name");
-    internal ILocator Email => Root.Locator("#email");
-    internal ILocator Password => Root.Locator("#password");
-    internal ILocator RepeatPassword => Root.Locator("#password_repeat");
-    internal ILocator ContinueButton => Root.GetByRole(AriaRole.Button, new() { Name = "Continue", Exact = true });
-    internal ILocator ValidationErrors => page.Locator(
-        ".uk-alert-danger:visible, .uk-form-danger:visible, [aria-invalid='true']:visible");
+    internal ILocator FirstName => Form.Locator("input[name='firstName']");
+    internal ILocator LastName => Form.Locator("input[name='lastName']");
+    internal ILocator Email => Form.Locator("input[name='email']");
+    internal ILocator Password => Form.Locator("input[name='password']");
+    internal ILocator RepeatPassword => Form.Locator("input[name='repeatPassword']");
+    internal ILocator ContinueButton => Form.GetByRole(AriaRole.Button, new() { Name = "Continue", Exact = true });
+    internal ILocator ValidationErrors => Root.Locator(".text-red-500");
     internal ILocator SuccessMessage => page.Locator(".uk-alert-success:visible");
-    internal ILocator PasswordMismatchMessage => page.GetByText("Your passwords don't match.");
+    internal ILocator PasswordMismatchMessage => Form.GetByText("Passwords do not match", new() { Exact = true });
 
 }

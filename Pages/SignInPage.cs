@@ -13,6 +13,9 @@ public sealed class SignInPage(IPage page, Clicker click)
     internal ILocator ProfileCompletionHeading => page.GetByRole(
         AriaRole.Heading, new() { Name = "Complete your profile", Exact = false });
 
+    internal ILocator EventEmailRequiredHeading => page.GetByRole(
+        AriaRole.Heading, new() { Name = "Event Email Address Required", Exact = true });
+
     public async Task OpenAsync()
     {
         var header = new HeaderComponent(page);
