@@ -7,7 +7,7 @@ namespace TestReporting;
 
 internal static class Baseline
 {
-    public static async Task<double?> FindAsync(HttpClient client, Func<string, string?> env, string signature)
+    public static async Task<RunBaseline?> FindAsync(HttpClient client, Func<string, string?> env, string signature, string? browser)
     {
         var repo = env("GITHUB_REPOSITORY") ?? "";
         var run = env("GITHUB_RUN_ID") ?? "";
@@ -52,9 +52,12 @@ internal static class Baseline
                         using var stream = entry.Open();
                         using var baseline = await JsonDocument.ParseAsync(stream, cancellationToken: cancellation);
                         var record = baseline.RootElement;
+                        if (record.TryGetProperty("browser", out var recordedBrowser) &&
+                            !string.Equals(recordedBrowser.GetString(), browser, StringComparison.OrdinalIgnoreCase))
+                            continue;
                         if (record.TryGetProperty("signature", out var key) && key.GetString() == signature &&
                             record.TryGetProperty("pass_rate", out var rate) && rate.TryGetDouble(out var value) && value is >= 0 and <= 100)
-                            return value;
+                            return record.Deserialize<RunBaseline>();
                     }
                     catch (Exception exception) when (exception is HttpRequestException or InvalidDataException or JsonException or InvalidOperationException)
                     {

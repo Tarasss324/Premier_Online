@@ -11,15 +11,7 @@ internal static class WebReport
     private static readonly (string Plural, string Singular)[] StatusLabels =
     [
         ("Успішні", "Успішно"), ("Неуспішні", "Помилка"), ("Пропущені", "Пропущено"),
-        ("Інші", "Інший статус"), ("Невідомі", "Невідомо")
-    ];
-    private static readonly (string Pattern, string Message)[] ErrorTypes =
-    [
-        (@"\bTimeoutException\b|timed out|timeout .{0,40} exceeded", "Перевищено час очікування."),
-        (@"AssertionException|MultipleAssertException|(?:^|\n)\s*Expected:", "Перевірка очікуваного результату не пройшла."),
-        ("PlaywrightException", "Помилка виконання Playwright."),
-        ("HttpRequestException", "Помилка HTTP-запиту."),
-        ("InvalidOperationException", "Операція недоступна в поточному стані.")
+        ("Інші", "Інший статус"), ("Невідомі", "Невідомо"), ("Перервані", "Виконання перервано")
     ];
 
     public static string Render(TestResult[] rows, Totals totals, List<string> issues, DateTimeOffset? start, double? elapsed,
@@ -27,10 +19,12 @@ internal static class WebReport
     {
         var (status, tone) = Overall(totals, issues);
         var metrics = new StringBuilder(Field("Усього", totals.Total.ToString()));
-        int[] counts = [totals.Passed, totals.Failed, totals.Skipped, totals.Other, totals.Unknown];
-        var choices = new StringBuilder();
+        int[] counts = [totals.Passed, totals.Failed, totals.Skipped, totals.Other, totals.Unknown, totals.Broken];
+        var choices = new StringBuilder("<option value=\"failures\">Неуспішні та перервані</option>");
         foreach (var state in Enum.GetValues<TestStatus>())
         {
+            if (state == TestStatus.Broken && totals.Broken == 0)
+                continue;
             var label = StatusLabels[(int)state].Plural;
             metrics.Append(Field(label, counts[(int)state].ToString()));
             choices.Append($"<option value=\"{StateKey(state)}\">{label}</option>");
@@ -88,9 +82,9 @@ internal static class WebReport
     private static string TestRow(TestResult test, Func<string, string?> env, bool ci)
     {
         var name = Encode(test.Name);
-        if (test.State == TestStatus.Failed)
+        if (test.State is TestStatus.Failed or TestStatus.Broken)
             name = $"<details><summary>{name}</summary><pre>{Encode(ErrorDetail(test.Error, env, ci))}</pre></details>";
-        var outcome = test.State is TestStatus.Failed or TestStatus.Other && test.Outcome is not null
+        var outcome = test.State is TestStatus.Failed or TestStatus.Broken or TestStatus.Other && test.Outcome is not null
             ? $"<small>{Encode(test.Outcome)}</small>" : "";
         return $"<li class=\"test\" data-status=\"{StateKey(test.State)}\"><div><div class=\"test-name\">{name}</div>" +
                $"<small>{TrxReport.Suites[test.Group]} · {Encode(test.ClassName)}</small></div>" +
@@ -107,22 +101,20 @@ internal static class WebReport
             var text = Redact(error, env).Trim();
             return text[..Math.Min(text.Length, 2_000)];
         }
-        foreach (var (pattern, message) in ErrorTypes)
-        {
-            if (Regex.IsMatch(error, pattern, RegexOptions.IgnoreCase))
-                return message;
-        }
-        return "TRX містить повідомлення про помилку. Подробиці доступні під час локального відтворення.";
+        return TestDiagnostics.Classify(error)?.Description ??
+               "TRX містить повідомлення про помилку. Подробиці доступні під час локального відтворення.";
     }
 
     private static (string Status, string Tone) Overall(Totals totals, List<string> issues) =>
-        (totals.Total, totals.Failed, issues.Count, totals.Total == totals.Skipped, totals.Other) switch
+        (totals.Total, totals.Failed, issues.Count, totals.Total == totals.Skipped, totals.Other, totals.Broken) switch
         {
-            (0, _, _, _, _) => ("Результати недоступні", "failed"),
-            (_, > 0, _, _, _) => ("Є неуспішні тести", "failed"),
-            (_, _, > 0, _, _) => ("Неповний звіт", "other"),
-            (_, _, _, true, _) => ("Усі тести пропущено", "other"),
-            (_, _, _, _, > 0) => ("Є інші результати", "other"),
+            (0, _, 0, _, _, _) => ("Тести відсутні", "other"),
+            (0, _, _, _, _, _) => ("Результати недоступні", "failed"),
+            (_, > 0, _, _, _, _) => ("Є неуспішні тести", "failed"),
+            (_, _, > 0, _, _, _) => ("Неповний звіт", "other"),
+            (_, _, _, _, _, > 0) => ("Є перервані тести", "other"),
+            (_, _, _, true, _, _) => ("Усі тести пропущено", "other"),
+            (_, _, _, _, > 0, _) => ("Є інші результати", "other"),
             _ => ("Тести пройшли", "passed")
         };
 

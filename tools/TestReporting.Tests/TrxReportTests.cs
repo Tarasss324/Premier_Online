@@ -31,7 +31,7 @@ public sealed class TrxReportTests
                      "example/project", "feature/&lt;unsafe&gt;", "/actions/runs/321/attempts/2",
                      "Усього</dt><dd>1", "Успішні</dt><dd>1" })
             Assert.That(html, Does.Contain(text));
-        Assert.That(Output("telegram-summary.txt"), Does.Contain("1/0/0/0/1"));
+        Assert.That(Output(RunNotification.FileName), Does.Contain("\"Passed\":1"));
         Assert.That(Output("baseline.json"), Does.Contain("db99a864f4c85e96c67a99786bed36a1157271db261cdf6f170fa5b01714f909"));
     }
 
@@ -45,7 +45,7 @@ public sealed class TrxReportTests
         var (exit, html) = await GenerateAsync(new() { ["TEST_USER_PASSWORD"] = "SECRET-TEST-VALUE" });
         Assert.That(exit, Is.Zero);
         foreach (var text in new[] { "Є неуспішні тести", "Усього</dt><dd>4", "Успішні</dt><dd>1", "Неуспішні</dt><dd>1",
-                     "Пропущені</dt><dd>1", "Інші</dt><dd>1", "&lt;script&gt;", "&lt;img", "&amp; caf" })
+                     "Пропущені</dt><dd>1", "Перервані</dt><dd>1", "&lt;script&gt;", "&lt;img", "&amp; caf" })
             Assert.That(html, Does.Contain(text));
         foreach (var text in new[] { "<img", "foo@example.test", "SECRET-TEST-VALUE", "<script>alert" })
             Assert.That(html, Does.Not.Contain(text));
@@ -95,6 +95,24 @@ public sealed class TrxReportTests
             "unit", "api");
         Assert.That(exit, Is.EqualTo(1));
         Assert.That(html, Does.Contain("Неповний звіт").And.Contain("WordPress API: файл TRX відсутній").And.Contain("Успішні</dt><dd>1"));
+    }
+
+    [TestCase("0", "Completed", "⚪ NO TESTS")]
+    [TestCase("1", "Completed", "🟠 BROKEN")]
+    [TestCase("0", "Aborted", "🟠 BROKEN")]
+    public async Task DistinguishesValidZeroFromInvalidOrInterruptedRun(string reportedTotal, string outcome, string expected)
+    {
+        File.WriteAllText(ResultPath(), $"""
+            <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+              <Results />
+              <ResultSummary outcome="{outcome}"><Counters total="{reportedTotal}"/></ResultSummary>
+            </TestRun>
+            """);
+        var (exit, _) = await GenerateAsync(new());
+        Assert.That(exit, Is.EqualTo(1));
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<RunNotification>(Output(RunNotification.FileName));
+        var telegram = TelegramFormat.Build(snapshot, _ => null).Text;
+        Assert.That(telegram, Does.Contain(expected).And.Not.Contain("SUCCESS RATE"));
     }
 
     [Test]

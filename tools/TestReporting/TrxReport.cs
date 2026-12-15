@@ -10,21 +10,22 @@ using System.Xml.Linq;
 
 namespace TestReporting;
 
-internal enum TestStatus { Passed, Failed, Skipped, Other, Unknown }
+internal enum TestStatus { Passed, Failed, Skipped, Other, Unknown, Broken }
 
 internal sealed record TestResult(
     string Group, string Name, string ClassName, string? Method, TestStatus State,
     string? Outcome, double? Seconds, string Error);
 
 internal sealed record TrxRun(
-    IReadOnlyList<TestResult> Tests, DateTimeOffset? Start, DateTimeOffset? Finish, string? Outcome);
+    IReadOnlyList<TestResult> Tests, DateTimeOffset? Start, DateTimeOffset? Finish, string? Outcome, string? ReportedTotal);
 
-internal sealed record Totals(int Passed, int Failed, int Skipped, int Other, int Unknown, int Total)
+internal sealed record Totals(int Passed, int Failed, int Skipped, int Other, int Unknown, int Total, int Broken, int NotExecuted)
 {
     public static Totals Of(IReadOnlyCollection<TestResult> tests) => new(
         tests.Count(test => test.State == TestStatus.Passed), tests.Count(test => test.State == TestStatus.Failed),
         tests.Count(test => test.State == TestStatus.Skipped), tests.Count(test => test.State == TestStatus.Other),
-        tests.Count(test => test.State == TestStatus.Unknown), tests.Count);
+        tests.Count(test => test.State == TestStatus.Unknown), tests.Count, tests.Count(test => test.State == TestStatus.Broken),
+        tests.Count(test => test.State == TestStatus.Skipped && test.Outcome == "NotExecuted"));
 }
 
 internal sealed record ReportOptions(string Results, string Output, IReadOnlyList<string> Groups)
@@ -97,9 +98,11 @@ internal static class TrxReport
             var state = outcome switch
             {
                 "Passed" => TestStatus.Passed,
-                "Failed" or "Error" or "Timeout" => TestStatus.Failed,
+                "Failed" => TestStatus.Failed,
                 "NotExecuted" or "Skipped" or "Ignored" => TestStatus.Skipped,
-                "Aborted" or "Inconclusive" or "NotRunnable" or "Warning" or "PassedButRunAborted" or "Disconnected" => TestStatus.Other,
+                "Error" or "Timeout" or "Aborted" or "NotRunnable" or "PassedButRunAborted" or "Disconnected" or
+                    "Canceled" or "Cancelled" or "InProgress" or "Pending" => TestStatus.Broken,
+                "Inconclusive" or "Warning" => TestStatus.Other,
                 _ => TestStatus.Unknown
             };
             var error = row.Element(Trx + "Output")?.Element(Trx + "ErrorInfo")?.Element(Trx + "Message")?.Value ?? "";
@@ -110,8 +113,9 @@ internal static class TrxReport
         }
 
         var times = root.Element(Trx + "Times");
+        var summary = root.Element(Trx + "ResultSummary");
         return new(tests, Timestamp((string?)times?.Attribute("start")), Timestamp((string?)times?.Attribute("finish")),
-            (string?)root.Element(Trx + "ResultSummary")?.Attribute("outcome"));
+            (string?)summary?.Attribute("outcome"), (string?)summary?.Element(Trx + "Counters")?.Attribute("total"));
     }
 
     public static async Task<int> GenerateAsync(ReportOptions options, Func<string, string?> env, HttpClient client)
@@ -137,10 +141,22 @@ internal static class TrxReport
         File.WriteAllText(Path.Combine(options.Output, "index.html"), WebReport.Render(rows, totals, issues, start, elapsed, env, ci));
 
         var signature = Signature(raw);
-        var previous = issues.Count == 0 && totals.Total > 0 ? await Baseline.FindAsync(client, env, signature) : null;
-        WriteSummaries(options, rows, totals, issues, elapsed, signature, previous, env);
+        var stats = RunStatistics.From(totals);
+        var browser = RunNotification.BrowserFor(options.Groups, env);
+        var notificationDuration = tra.Any(run => run.Tests.Count > 0 && (run.Start is null || run.Finish is null || run.Finish < run.Start))
+            ? null : elapsed;
+        var current = new RunBaseline(signature, stats.PassRate, totals.Passed, totals.Failed, notificationDuration, browser);
+        var previous = issues.Count == 0 && totals.Total > 0 ? await Baseline.FindAsync(client, env, signature, browser) : null;
+        var notification = new RunNotification(stats, issues.Count > 0, start ?? RunNotification.Timestamp(env("TEST_RUN_STARTED_AT")),
+            notificationDuration, browser, RunNotification.RunnerFor(env), options.Groups.ToArray(),
+            raw.Where(test => test.State == TestStatus.Failed).Take(5).Select(TestDiagnostics.ForNotification).ToArray(),
+            raw.Where(test => test.State == TestStatus.Broken).Take(5).Select(TestDiagnostics.ForNotification).ToArray(), previous);
+        File.WriteAllText(Path.Combine(options.Output, RunNotification.FileName), JsonSerializer.Serialize(notification));
+        WriteMarkdown(options, rows, totals, issues, elapsed, previous, env);
+        if (issues.Count == 0 && totals.Total > 0)
+            File.WriteAllText(baseline, JsonSerializer.Serialize(current));
 
-        Console.WriteLine($"TRX report: total={totals.Total}, passed={totals.Passed}, failed={totals.Failed}, skipped={totals.Skipped}, other={totals.Other}, unknown={totals.Unknown}");
+        Console.WriteLine($"TRX report: total={totals.Total}, passed={totals.Passed}, failed={totals.Failed}, skipped={totals.Skipped}, broken={totals.Broken}, other={totals.Other}, unknown={totals.Unknown}");
         foreach (var issue in issues)
             Console.WriteLine($"Report issue: {issue}");
         return issues.Count > 0 || totals.Total == 0 ? 1 : 0;
@@ -183,13 +199,17 @@ internal static class TrxReport
         }
 
         runs.Add(run);
-        if (run.Tests.Count == 0)
-            issues.Add($"{title}: у TRX немає результатів тестів");
-        else if (ci && outcome is not ("success" or "failure"))
+        if (ci && outcome is not ("success" or "failure"))
             issues.Add($"{title}: результат команди тестування недоступний");
-        else if (run.Outcome is "Aborted" or "Error" or "Timeout")
+        else if (run.ReportedTotal is not null && (!int.TryParse(run.ReportedTotal, NumberStyles.None, CultureInfo.InvariantCulture, out var total) || total != run.Tests.Count))
+            issues.Add($"{title}: кількість рядків TRX не збігається з лічильником запуску");
+        else if (run.Outcome is "Aborted" or "Error" or "Timeout" or "Canceled" or "Cancelled" or "Disconnected" or "PassedButRunAborted" or "InProgress" or "Pending" or "NotRunnable")
             issues.Add($"{title}: виконання групи перервано");
-        else if ((outcome == "failure" || run.Outcome == "Failed") && !run.Tests.Any(test => test.State == TestStatus.Failed))
+        else if (run.Tests.Count == 0 && (outcome == "failure" || run.ReportedTotal != "0" ||
+                                         run.Outcome is not ("Completed" or "Passed" or "NotExecuted")))
+            issues.Add($"{title}: у TRX немає результатів тестів");
+        else if ((outcome == "failure" || run.Outcome == "Failed") &&
+                 !run.Tests.Any(test => test.State is TestStatus.Failed or TestStatus.Broken))
             issues.Add($"{title}: команда тестування завершилась помилкою, у TRX немає неуспішних тестів");
     }
 
@@ -228,11 +248,11 @@ internal static class TrxReport
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("[" + string.Join(", ", parts) + "]")));
     }
 
-    private static void WriteSummaries(ReportOptions options, TestResult[] rows, Totals totals, List<string> issues,
-        double? elapsed, string signature, double? previous, Func<string, string?> env)
+    private static void WriteMarkdown(ReportOptions options, TestResult[] rows, Totals totals, List<string> issues,
+        double? elapsed, RunBaseline? previous, Func<string, string?> env)
     {
         const string header = "| Група | Успішні | Неуспішні | Пропущені | Інші / невідомі | Всього |\n|---|---:|---:|---:|---:|---:|";
-        var state = issues.Count > 0 ? "неповний" : totals.Failed > 0 ? "є помилки" : "результати зібрано";
+        var state = issues.Count > 0 ? "неповний" : totals.Failed + totals.Broken > 0 ? "є помилки" : "результати зібрано";
         var markdown = new StringBuilder($"# Звіт автотестів\n\n**Статус: {state}**\n\n{header}\n");
         TableRow(markdown, "Загалом", totals);
         var groups = options.Groups.ToDictionary(group => group, group => Totals.Of(rows.Where(row => row.Group == group).ToArray()));
@@ -246,11 +266,10 @@ internal static class TrxReport
         foreach (var group in rows.GroupBy(row => row.ClassName).OrderBy(group => group.Key, StringComparer.Ordinal))
             TableRow(markdown, group.Key, Totals.Of(group.ToArray()));
 
-        var bars = "Н/Д";
         if (totals.Total > 0)
         {
             var blocks = (int)Math.Round(totals.Passed * 10.0 / totals.Total, MidpointRounding.AwayFromZero);
-            bars = string.Concat(Enumerable.Repeat("🟩", blocks).Concat(Enumerable.Repeat("🟥", 10 - blocks)));
+            var bars = string.Concat(Enumerable.Repeat("🟩", blocks).Concat(Enumerable.Repeat("🟥", 10 - blocks)));
             markdown.AppendLine($"\n{bars} {Percent(totals.Passed, totals.Total)}\n");
             markdown.AppendLine("Червоне охоплює всі неуспішні, пропущені та інші результати. Сегменти округлено.");
         }
@@ -264,45 +283,31 @@ internal static class TrxReport
         if (timed.Length == 0)
             markdown.AppendLine("Н/Д");
         markdown.AppendLine("\n## Неуспішні тести");
-        foreach (var row in rows.Where(row => row.State == TestStatus.Failed))
+        foreach (var row in rows.Where(row => row.State is TestStatus.Failed or TestStatus.Broken))
             markdown.AppendLine($"- {MarkdownText(row.Name)}");
-        if (totals.Failed == 0)
+        if (totals.Failed + totals.Broken == 0)
             markdown.AppendLine("Немає за доступними звітами.");
 
         var rate = totals.Total > 0 ? 100.0 * totals.Passed / totals.Total : 0;
-        var comparison = "Порівняння недоступне";
-        if (previous.HasValue)
+        if (previous is not null)
         {
-            var delta = rate - previous.Value;
-            comparison = FormattableString.Invariant($"Зміна pass rate: {delta:+0.0;-0.0;+0.0} п.п.");
-            markdown.AppendLine(FormattableString.Invariant($"\nПопередній pass rate: {previous:F1}%. {comparison}"));
+            var delta = rate - previous.PassRate;
+            markdown.AppendLine(FormattableString.Invariant($"\nПопередній pass rate: {previous.PassRate:F1}%. Зміна pass rate: {delta:+0.0;-0.0;+0.0} п.п."));
         }
         else
             markdown.AppendLine("\nПорівняння недоступне: не знайдено зіставного повного запуску.");
         markdown.AppendLine("\n## Обмеження");
-        foreach (var issue in issues.Count > 0 ? issues : ["Порівняння враховує тип події, гілку та склад тестів. Браузер UI — Chromium."])
+        foreach (var issue in issues.Count > 0 ? issues : ["Порівняння враховує тип події, гілку, склад тестів і браузер поточного запуску."])
             markdown.AppendLine("- " + issue);
 
-        var message = new StringBuilder(issues.Count > 0 ? "НЕПОВНИЙ ЗВІТ" : totals.Failed > 0 ? "ТЕСТИ: ПОМИЛКА" : "ТЕСТИ: ЗАВЕРШЕНО");
-        message.AppendLine().AppendLine($"Passed/failed/skipped/{(totals.Other > 0 ? "other" : "unknown")}/total: {CountLine(totals)}");
-        message.AppendLine($"Pass {Percent(totals.Passed, totals.Total)}, fail {Percent(totals.Failed, totals.Total)}, skip {Percent(totals.Skipped, totals.Total)}");
-        message.AppendLine(bars);
-        foreach (var (group, count) in groups)
-            message.AppendLine($"{Suites[group]}: {CountLine(count)} (pass {Percent(count.Passed, count.Total)})");
-        message.Append(comparison);
-
         File.WriteAllText(Path.Combine(options.Output, "report.md"), markdown.ToString());
-        File.WriteAllText(Path.Combine(options.Output, "telegram-summary.txt"), message.ToString());
-        if (issues.Count == 0 && totals.Total > 0)
-            File.WriteAllText(Path.Combine(options.Output, "baseline.json"), JsonSerializer.Serialize(new { signature, pass_rate = rate }));
         if (env("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary)
             File.AppendAllText(summary, markdown.ToString());
     }
 
     private static string Percent(int value, int total) => total == 0 ? "Н/Д" : FormattableString.Invariant($"{100.0 * value / total:F1}%");
-    private static string CountLine(Totals n) => $"{n.Passed}/{n.Failed}/{n.Skipped}/{n.Other + n.Unknown}/{n.Total}";
     private static string MarkdownText(string text) => WebUtility.HtmlEncode(text).Replace("|", "\\|").Replace('\n', ' ').Replace('\r', ' ');
 
     private static void TableRow(StringBuilder table, string title, Totals n) =>
-        table.AppendLine($"| {MarkdownText(title)} | {n.Passed} ({Percent(n.Passed, n.Total)}) | {n.Failed} ({Percent(n.Failed, n.Total)}) | {n.Skipped} ({Percent(n.Skipped, n.Total)}) | {n.Other + n.Unknown} | {n.Total} |");
+        table.AppendLine($"| {MarkdownText(title)} | {n.Passed} ({Percent(n.Passed, n.Total)}) | {n.Failed + n.Broken} ({Percent(n.Failed + n.Broken, n.Total)}) | {n.Skipped} ({Percent(n.Skipped, n.Total)}) | {n.Other + n.Unknown} | {n.Total} |");
 }

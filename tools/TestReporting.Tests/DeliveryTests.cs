@@ -31,13 +31,14 @@ public sealed class DeliveryTests
     public void CleanDirectory() => Directory.Delete(root, recursive: true);
 
     [Test]
-    public void PreservesTelegramContextAndAddsVerifiedUrl()
+    public void AddsVerifiedReportAndRunButtons()
     {
         env["WEB_REPORT_URL"] = Page;
         env["PUBLICATION_RESULT"] = "success";
-        var text = Telegram.BuildMessage("Passed/failed: 10/0", env.GetValueOrDefault, 42);
-        Assert.That(text, Does.Contain("feature/[example]&<text> | PR #42").And.Contain("Passed/failed: 10/0").And.Contain(Page));
-        Assert.That(text, Does.EndWith("https://github.com/owner/tests/actions/runs/456"));
+        var message = TelegramFormat.Build(Notification(new(9, 1, 0, 0, 0, 0, 10)), env.GetValueOrDefault);
+        Assert.That(message.Text, Does.Contain("<code>feature/[example]&amp;&lt;text&gt;</code>").And.Contain("🔴 FAILED"));
+        Assert.That(message.Keyboard!.Rows[0].Select(button => button.Url), Is.EqualTo(new[] { Page, Page + "?status=failures#results-title" }));
+        Assert.That(message.Keyboard.Rows[1][0].Url, Is.EqualTo("https://github.com/owner/tests/actions/runs/456"));
     }
 
     [TestCase("failure")]
@@ -47,31 +48,31 @@ public sealed class DeliveryTests
         env["PUBLICATION_RESULT"] = state;
         env["WEB_REPORT_URL"] = Page;
         env["WEB_ARTIFACT_URL"] = "https://github.com/owner/tests/actions/runs/456/artifacts/78";
-        var text = Telegram.BuildMessage("НЕПОВНИЙ ЗВІТ", env.GetValueOrDefault);
-        Assert.That(text, Does.Contain("НЕПОВНИЙ ЗВІТ").And.Contain("Вебзвіт недоступний").And.Contain(env["WEB_ARTIFACT_URL"]));
-        Assert.That(text, Does.Not.Contain(Page));
+        var message = TelegramFormat.Build(null, env.GetValueOrDefault);
+        Assert.That(message.Text, Does.Contain("Проблема запуску"));
+        Assert.That(message.Keyboard!.Rows[0][0], Is.EqualTo(new TelegramButton("📥 Download Report", env["WEB_ARTIFACT_URL"]!)));
+        Assert.That(message.Keyboard.Rows.SelectMany(row => row).Select(button => button.Url), Does.Not.Contain(Page));
     }
 
     [Test]
-    public void RejectsUnsafeLinksAndKeepsLinksForLongMessages()
+    public void RejectsUnsafeLinksAndKeepsRunButton()
     {
         env["PUBLICATION_RESULT"] = "success";
         env["WEB_REPORT_URL"] = "https://user:secret@example.test/";
         env["WEB_ARTIFACT_URL"] = "javascript:alert(1)";
-        var text = Telegram.BuildMessage(string.Concat(Enumerable.Repeat("🟩", 4096)), env.GetValueOrDefault);
-        Assert.That(text.Length, Is.LessThanOrEqualTo(4096));
-        Assert.That(text, Does.Not.Contain("user:secret").And.Not.Contain("javascript:"));
-        Assert.That(text, Does.Contain("Вебзвіт недоступний").And.EndWith("https://github.com/owner/tests/actions/runs/456"));
+        var message = TelegramFormat.Build(null, env.GetValueOrDefault);
+        Assert.That(message.Keyboard!.Rows.Length, Is.EqualTo(1));
+        Assert.That(message.Keyboard.Rows[0][0].Url, Is.EqualTo("https://github.com/owner/tests/actions/runs/456"));
     }
 
     [Test]
-    public async Task SendsOnePlainTextTelegramRequest()
+    public async Task SendsOneHtmlRequestWithKeyboard()
     {
         var calls = 0;
         env["TELEGRAM_BOT_TOKEN"] = "1234567:example";
         env["TELEGRAM_CHAT_ID"] = "42";
         env["TELEGRAM_SUMMARY_PATH"] = Path.Combine(root, "summary");
-        File.WriteAllText(env["TELEGRAM_SUMMARY_PATH"]!, "Passed/failed: 10/0");
+        File.WriteAllText(env["TELEGRAM_SUMMARY_PATH"]!, JsonSerializer.Serialize(Notification(new(10, 0, 0, 0, 0, 0, 10))));
         using var client = new HttpClient(new Stub(async request =>
         {
             calls++;
@@ -79,12 +80,60 @@ public sealed class DeliveryTests
             Assert.That(request.RequestUri?.AbsolutePath, Is.EqualTo("/bot1234567:example/sendMessage"));
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
             Assert.That(body.RootElement.GetProperty("chat_id").GetString(), Is.EqualTo("42"));
-            Assert.That(body.RootElement.GetProperty("text").GetString(), Does.Contain("Passed/failed: 10/0"));
-            Assert.That(body.RootElement.TryGetProperty("parse_mode", out _), Is.False);
+            Assert.That(body.RootElement.GetProperty("text").GetString(), Does.Contain("<b>100% SUCCESS RATE</b>"));
+            Assert.That(body.RootElement.GetProperty("parse_mode").GetString(), Is.EqualTo("HTML"));
+            Assert.That(body.RootElement.GetProperty("reply_markup").GetProperty("inline_keyboard")[0][0].GetProperty("text").GetString(),
+                Is.EqualTo("🔗 GitHub Actions"));
             return Response(HttpStatusCode.OK, """{"ok":true}""");
         }));
         await Telegram.SendAsync(env.GetValueOrDefault, client);
         Assert.That(calls, Is.EqualTo(1));
+    }
+
+    [TestCase(HttpStatusCode.TooManyRequests, "{}")]
+    [TestCase(HttpStatusCode.OK, """{"ok":false}""")]
+    public void TelegramFailureIsReportedWithoutRetryOrExposingSecrets(HttpStatusCode status, string response)
+    {
+        var count = 0;
+        env["TELEGRAM_BOT_TOKEN"] = "1234567:example";
+        env["TELEGRAM_CHAT_ID"] = "42";
+        env["TELEGRAM_SUMMARY_PATH"] = Path.Combine(root, "missing");
+        using var client = new HttpClient(new Stub(_ =>
+        {
+            count++;
+            return Task.FromResult(Response(status, response));
+        }));
+        var exception = Assert.ThrowsAsync<ReportingException>(() => Telegram.SendAsync(env.GetValueOrDefault, client));
+        Assert.That(exception!.Message, Does.Contain("Telegram").And.Not.Contain("1234567:example"));
+        Assert.That(count, Is.EqualTo(1));
+    }
+
+    [TestCase("TELEGRAM_BOT_TOKEN")]
+    [TestCase("TELEGRAM_CHAT_ID")]
+    public void RequiresBothSecretsForDelivery(string missing)
+    {
+        env["TELEGRAM_BOT_TOKEN"] = "fake-token";
+        env["TELEGRAM_CHAT_ID"] = "42";
+        env.Remove(missing);
+        using var client = new HttpClient(new Stub(_ => throw new AssertionException("Unexpected HTTP request.")));
+        var exception = Assert.ThrowsAsync<ReportingException>(() => Telegram.SendAsync(env.GetValueOrDefault, client));
+        Assert.That(exception!.Message, Does.Contain("secrets are missing"));
+    }
+
+    [TestCase(null)]
+    [TestCase("{")]
+    [TestCase("{\"Statistics\":{},\"Incomplete\":false}")]
+    public async Task MissingOrCorruptSummaryStillPreviewsInfrastructureError(string? content)
+    {
+        var path = Path.Combine(root, "summary");
+        env["TELEGRAM_SUMMARY_PATH"] = path;
+        if (content is not null)
+            File.WriteAllText(path, content);
+        using var preview = JsonDocument.Parse(await Telegram.PreviewAsync(key =>
+            key.StartsWith("TELEGRAM_", StringComparison.Ordinal) && key != "TELEGRAM_SUMMARY_PATH"
+                ? throw new AssertionException("Preview read a secret.") : env.GetValueOrDefault(key)));
+        Assert.That(preview.RootElement.GetProperty("text").GetString(), Does.Contain("🟠 BROKEN").And.Not.Contain("Total tests"));
+        Assert.That(preview.RootElement.TryGetProperty("chat_id", out _), Is.False);
     }
 
     [Test]
@@ -168,8 +217,9 @@ public sealed class DeliveryTests
         using (var archive = new ZipArchive(zipBytes, ZipArchiveMode.Create, leaveOpen: true))
         {
             using var writer = new StreamWriter(archive.CreateEntry("baseline.json").Open());
-            writer.Write("""{"signature":"match","pass_rate":75.0}""");
+            writer.Write("""{"signature":"match","pass_rate":75.0,"passed":3,"failed":1,"duration_seconds":50,"browser":"chromium"}""");
         }
+        var downloads = new List<string>();
         using var client = new HttpClient(new Stub(request =>
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -179,10 +229,13 @@ public sealed class DeliveryTests
                 {"artifacts":[{"id":10,"name":"test-results","expired":false},{"id":11,"name":"test-results-2","expired":false}]}
                 """) : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(zipBytes.ToArray()) };
             if (path.EndsWith("/zip"))
-                Assert.That(path, Does.EndWith("/11/zip"));
+                downloads.Add(path);
             return Task.FromResult(response);
         }));
-        Assert.That(await Baseline.FindAsync(client, env.GetValueOrDefault, "match"), Is.EqualTo(75.0));
+        var baseline = await Baseline.FindAsync(client, env.GetValueOrDefault, "match", "chromium");
+        Assert.That(baseline, Is.EqualTo(new RunBaseline("match", 75, 3, 1, 50, "chromium")));
+        Assert.That(downloads.Single(), Does.EndWith("/11/zip"));
+        Assert.That(await Baseline.FindAsync(client, env.GetValueOrDefault, "match", "firefox"), Is.Null);
     }
 
     private string WriteHtml()
@@ -191,6 +244,9 @@ public sealed class DeliveryTests
         File.WriteAllText(path, Html);
         return path;
     }
+
+    private static RunNotification Notification(RunStatistics stats) =>
+        new(stats, false, null, null, "chromium", "Ubuntu", ["premier"], [], [], null);
 
     private static HttpResponseMessage SiteSettings(bool publiclyAccessible = true) => Response(HttpStatusCode.OK, JsonSerializer.Serialize(new
     {

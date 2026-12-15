@@ -18,11 +18,16 @@ jobs:
       web_id: ${{ steps.web.outputs.artifact-id }}
       web_artifact_url: ${{ steps.web.outputs.artifact-url }}
       attempt: ${{ github.run_attempt }}
+      started_at: ${{ steps.started.outputs.at }}
     env:
       TEST_ENV: prod
       BASE_URL: https://www.premieronline.com
       ALLOW_PRODUCTION_TESTS: 'true'
+      PLAYWRIGHT_BROWSER: chromium
     steps:
+      - name: Зафіксувати час запуску
+        id: started
+        run: date -u '+at=%Y-%m-%dT%H:%M:%SZ' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -67,6 +72,7 @@ jobs:
           DEMOQA_OUTCOME: ${{ steps.demoqa.outcome }}
           API_OUTCOME: ${{ steps.api.outcome }}
           UNIT_OUTCOME: ${{ steps.unit.outcome }}
+          TEST_RUN_STARTED_AT: ${{ steps.started.outputs.at }}
         run: dotnet run --no-build --project tools/TestReporting/TestReporting.csproj -- generate --output "$RUNNER_TEMP/test-report"
       - name: Перевірити репортер
         if: ${{ !cancelled() }}
@@ -80,7 +86,7 @@ jobs:
           path: |
             ${{ runner.temp }}/test-report/report.md
             ${{ runner.temp }}/test-report/baseline.json
-            ${{ runner.temp }}/test-report/telegram-summary.txt
+            ${{ runner.temp }}/test-report/telegram-summary.json
           if-no-files-found: error
           retention-days: 14
       - name: Зберегти HTML-звіт
@@ -161,8 +167,8 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          TELEGRAM_SUMMARY_PATH: ${{ runner.temp }}/telegram-report/telegram-summary.txt
-          TEST_JOB_RESULT: ${{ needs.tests.result }}
+          TELEGRAM_SUMMARY_PATH: ${{ runner.temp }}/telegram-report/telegram-summary.json
+          TEST_RUN_STARTED_AT: ${{ needs.tests.outputs.started_at }}
           PUBLICATION_RESULT: ${{ needs.publish.result }}
           WEB_REPORT_URL: ${{ needs.publish.outputs.url }}
           WEB_ARTIFACT_URL: ${{ needs.tests.outputs.web_artifact_url }}

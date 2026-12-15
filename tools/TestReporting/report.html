@@ -107,10 +107,20 @@
       const size = 40;
       let page = 0;
 
+      const initialStatus = new URLSearchParams(location.search).get('status');
+      if (Array.from(status.options).some(option => option.value === initialStatus)) {
+        status.value = initialStatus;
+      }
+
       function render() {
         const query = search.value.toLowerCase().trim();
-        const selected = rows.filter(item => item.name.includes(query)
-          && (!status.value || item.row.dataset.status === status.value));
+        const selected = rows.filter(item => {
+          const state = item.row.dataset.status;
+          const matches = status.value === 'failures'
+            ? state === 'failed' || state === 'broken'
+            : !status.value || state === status.value;
+          return matches && item.name.includes(query);
+        });
         const start = page * size;
         const visible = new Set(selected.slice(start, start + size));
         for (const item of rows) item.row.hidden = !visible.has(item);

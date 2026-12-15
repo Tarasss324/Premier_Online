@@ -29,8 +29,11 @@ namespace TestReporting
                             await Telegram.SendAsync(env, client);
                         }
                         return 0;
+                    case "telegram" when args is ["telegram", "--dry-run"]:
+                        Console.WriteLine(await Telegram.PreviewAsync(env));
+                        return 0;
                     default:
-                        throw new ReportingException("Usage: generate [--results PATH] [--output PATH] [--groups GROUP ...] | publish HTML | telegram");
+                        throw new ReportingException("Usage: generate [--results PATH] [--output PATH] [--groups GROUP ...] | publish HTML | telegram [--dry-run]");
                 }
             }
             catch (ReportingException exception)
