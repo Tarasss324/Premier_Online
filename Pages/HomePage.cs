@@ -19,4 +19,4 @@ public sealed class HomePage
     {
         await _page.GotoAsync(TestConfig.BaseUrl.TrimEnd('/'));
     }
-}
+} 
