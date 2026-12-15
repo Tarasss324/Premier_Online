@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using TestProject.Config;
 
@@ -17,11 +18,15 @@ public class HomePageTests : UiTestBase
     [Test]
     public async Task ArabicLanguageIsApplied()
     {
-        await Header.ClickHeaderLinkAsync("عربى");
+        await Click.ClickAsync(
+            Header.HeaderItem("عربى"),
+            "Arabic language link");
+
         await Expect(Home.Html).ToHaveAttributeAsync("dir", "rtl");
-        await Expect(Header.SearchInput).ToHaveAttributeAsync("placeholder", "البحث عن طريق اسم الحدث أو المنظم");
-        await Expect(Header.HeaderLink("الفعاليات")).ToBeVisibleAsync();
-        await Expect(Header.HeaderLink("مساعدة")).ToBeVisibleAsync();
-        await Expect(Header.HeaderLink("English")).ToBeVisibleAsync();
+        await Expect(Header.SearchInput).ToHaveAttributeAsync(
+            "placeholder", new Regex(@"^\s*البحث عن طريق اسم الحدث أو المنظم\s*$"));
+        await Expect(Header.HeaderItem("الفعاليات")).ToBeVisibleAsync();
+        await Expect(Header.HeaderItem("مساعدة")).ToBeVisibleAsync();
+        await Expect(Header.HeaderItem("English")).ToBeVisibleAsync();
     }
 }

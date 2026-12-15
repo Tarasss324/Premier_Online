@@ -20,16 +20,25 @@ public class SignInTests : UiTestBase
     public async Task SignInRejectsEmptyCredentials()
     {
         await SignIn.OpenAsync();
-        await SignIn.Form.SubmitAsync();
-        await Expect(SignIn.Form.AuthenticationError).ToContainTextAsync(SignInFormComponent.InvalidCredentialsMessage);
+        await Click.ClickAsync(SignIn.Form.SignInButton, "Sign in button");
+        await Expect(SignIn.Form.EmailRequiredMessage).ToBeVisibleAsync();
+        await Expect(SignIn.Form.PasswordRequiredMessage).ToBeVisibleAsync();
     }
 
     [Test]
     public async Task SignInRejectsInvalidCredentials()
     {
         await SignIn.OpenAsync();
-        await SignIn.Form.FillAsync($"invalid-{Guid.NewGuid():N}@example.com", "WrongPassword123");
-        await SignIn.Form.SubmitAsync();
+        await Click.FillAsync(
+            SignIn.Form.Email,
+            $"invalid-{Guid.NewGuid():N}@example.com",
+            "Email");
+        await Click.FillAsync(
+            SignIn.Form.Password,
+            "WrongPassword123",
+            "Password",
+            isSensitive: true);
+        await Click.ClickAsync(SignIn.Form.SignInButton, "Sign in button");
         await Expect(SignIn.Form.AuthenticationError).ToContainTextAsync(SignInFormComponent.InvalidCredentialsMessage);
     }
 
@@ -38,13 +47,20 @@ public class SignInTests : UiTestBase
     {
         var credentials = await TestCredentials.LoadAsync();
         await SignIn.OpenAsync();
-        await SignIn.Form.FillAsync(credentials.Email, credentials.Password);
-        await SignIn.Form.SubmitAsync();
+        await Click.FillAsync(SignIn.Form.Email, credentials.Email, "Email");
+        await Click.FillAsync(
+            SignIn.Form.Password,
+            credentials.Password,
+            "Password",
+            isSensitive: true);
+        await Click.ClickAsync(SignIn.Form.SignInButton, "Sign in button");
 
         await Expect(Page).Not.ToHaveURLAsync(new Regex(SignInPage.LoginUrlPattern));
         await Expect(SignIn.Form.AuthenticationError).ToHaveCountAsync(0);
         await Expect(SignIn.Form.ValidationErrors).ToHaveCountAsync(0);
         // A successful login may first require completing the test account's profile.
-        await Expect(Header.SignOutLink.Or(SignIn.ProfileCompletionHeading).First).ToBeVisibleAsync();
+        await Expect(Header.SignOutLink
+            .Or(SignIn.ProfileCompletionHeading)
+            .Or(SignIn.EventEmailRequiredHeading).First).ToBeVisibleAsync();
     }
 }

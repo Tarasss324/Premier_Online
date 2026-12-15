@@ -92,7 +92,7 @@ public static class TestConfig
         return value;
     }
 
-    private static string? FindProjectDirectory()
+    internal static string? FindProjectDirectory()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
              directory is not null;
