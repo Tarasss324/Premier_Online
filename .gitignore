@@ -1,6 +1,8 @@
-/bin
-/obj
+bin/
+obj/
 /testcredentials.json
 /.env
 /.env.*
 /TestResults
+/results
+/test-report

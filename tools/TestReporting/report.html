@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-$script_hash'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Звіт автотестів · Premier Online</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #192835; background: #f0f4f7; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; }
+    main { width: min(100% - 2rem, 72rem); margin: 2rem auto 3rem; }
+    h1, h2, p, dl { margin: 0; }
+    h1 { font-size: clamp(1.8rem, 6vw, 3rem); line-height: 1.1; letter-spacing: -.035em; }
+    h2 { font-size: 1.22rem; }
+    a { color: #005f81; }
+    :focus-visible { outline: 3px solid #147d9e; outline-offset: 3px; }
+    header { border-radius: 1rem; padding: clamp(1.2rem, 4vw, 2.5rem); background: #142c3f; color: #f3f8fc; }
+    .status { width: fit-content; margin-top: 1rem; border-radius: .45rem; padding: .25rem .65rem; font-size: .9rem; font-weight: 700; }
+    .status[data-tone="passed"] { background: #dbf7e9; color: #176142; }
+    .status[data-tone="failed"] { background: #ffdee0; color: #8a2433; }
+    .status[data-tone="other"] { background: #ffedc4; color: #704a0b; }
+    .metadata, .metrics { display: grid; gap: .65rem; overflow-wrap: anywhere; }
+    .metadata { margin-top: 1.65rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+    .metadata a { color: #b0e5fb; }
+    dt { font-size: .82rem; }
+    .metadata dt { color: #b0c3d2; }
+    dd { margin: .15rem 0 0; }
+    .metrics { grid-template-columns: repeat(6, 1fr); margin: .85rem 0; }
+    .metrics > div, .results, .issues { background: white; border: 1px solid #d9e2e9; border-radius: .8rem; }
+    .metrics > div { padding: .8rem 1rem; }
+    .metrics dd { font-size: clamp(1.25rem, 4vw, 1.8rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .issues { margin-bottom: .85rem; padding: .95rem 1.15rem; border-left: .25rem solid #a86d00; }
+    .issues ul { margin: .5rem 0 0; padding-left: 1.25rem; }
+    .results { padding: clamp(.85rem, 2.5vw, 1.4rem); }
+    .filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .85rem; margin: .9rem 0 .35rem; }
+    label { display: grid; gap: .25rem; font-size: .9rem; }
+    input, select, button { font: inherit; color: inherit; background: #f7fafc; border: 1px solid #8da4b4; border-radius: .4rem; padding: .55rem .7rem; min-width: 0; }
+    button { cursor: pointer; }
+    button:disabled { opacity: .55; cursor: default; }
+    .page-info { min-height: 1.5em; margin: .5rem 0; color: #435865; font-size: .87rem; }
+    .tests { list-style: none; padding: 0; margin: .4rem 0 0; }
+    .test { display: grid; grid-template-columns: minmax(0, 1fr) 8rem 6rem; align-items: start; gap: .4rem 1rem; padding: .82rem .25rem; border-top: 1px solid #e1e8ed; overflow-wrap: anywhere; }
+    .test-name { font-weight: 650; }
+    small { color: #4c6273; display: block; }
+    .test-state, .test-time { font-size: .88rem; }
+    .test[data-status="passed"] strong { color: #176142; }
+    .test[data-status="failed"] strong { color: #992840; }
+    .test-time { text-align: right; font-variant-numeric: tabular-nums; }
+    summary { cursor: pointer; }
+    pre { margin: .45rem 0; padding: .65rem .8rem; border-left: .2rem solid #bb3c50; background: #f8eef0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .84rem; font-weight: 400; }
+    nav { display: flex; justify-content: space-between; gap: .5rem; margin-top: .7rem; }
+    @media (max-width: 44rem) {
+      .metrics { grid-template-columns: repeat(3, 1fr); }
+      .metrics > div { padding: .65rem; }
+    }
+    @media (max-width: 32rem) {
+      main { width: calc(100% - 1rem); margin-top: .5rem; }
+      .filters { grid-template-columns: minmax(0, 1fr); }
+      .test { grid-template-columns: 1fr auto; }
+      .test > div { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Звіт автотестів</h1>
+      <p class="status" data-tone="$tone">$status</p>
+      <dl class="metadata">$metadata</dl>
+    </header>
+    <dl class="metrics" aria-label="Результати">$metrics</dl>
+    $issues
+    <section class="results" aria-labelledby="results-title">
+      <h2 id="results-title">Тести</h2>
+      $empty
+      <div class="filters" hidden>
+        <label>Пошук за назвою <input id="search" type="search" autocomplete="off"></label>
+        <label>Статус <select id="status"><option value="">Усі статуси</option>$options</select></label>
+      </div>
+      <p class="page-info" aria-live="polite" hidden></p>
+      <ul class="tests">$rows</ul>
+      <nav aria-label="Сторінки списку тестів" hidden>
+        <button type="button" id="prev">← Попередня</button>
+        <button type="button" id="next">Наступна →</button>
+      </nav>
+    </section>
+  </main>
+  <script>
+    (() => {
+      const rows = Array.from(document.querySelectorAll('.test'), row => ({
+        row,
+        name: row.querySelector('summary')?.textContent.toLowerCase()
+          ?? row.querySelector('.test-name').textContent.toLowerCase()
+      }));
+      if (!rows.length) return;
+      const filters = document.querySelector('.filters');
+      const search = document.querySelector('#search');
+      const status = document.querySelector('#status');
+      const info = document.querySelector('.page-info');
+      const nav = document.querySelector('nav');
+      const prev = document.querySelector('#prev');
+      const next = document.querySelector('#next');
+      const size = 40;
+      let page = 0;
+
+      function render() {
+        const query = search.value.toLowerCase().trim();
+        const selected = rows.filter(item => item.name.includes(query)
+          && (!status.value || item.row.dataset.status === status.value));
+        const start = page * size;
+        const visible = new Set(selected.slice(start, start + size));
+        for (const item of rows) item.row.hidden = !visible.has(item);
+        info.textContent = selected.length
+          ? (start + 1) + '–' + Math.min(start + size, selected.length) + ' із ' + selected.length
+          : 'За цими умовами тестів немає.';
+        prev.disabled = page === 0;
+        next.disabled = start + size >= selected.length;
+        nav.hidden = selected.length <= size;
+      }
+
+      function resetPage() {
+        page = 0;
+        render();
+      }
+
+      search.addEventListener('input', resetPage);
+      status.addEventListener('change', resetPage);
+      prev.addEventListener('click', () => { page--; render(); });
+      next.addEventListener('click', () => { page++; render(); });
+      filters.hidden = false;
+      info.hidden = false;
+      render();
+    })();
+  </script>
+</body>
+</html>

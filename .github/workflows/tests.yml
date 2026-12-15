@@ -1,24 +1,31 @@
 name: Автотести
 on: [push, pull_request, workflow_dispatch]
+
 permissions:
   contents: read
-  actions: read
+
 jobs:
   tests:
     # Fork code must never run with production credentials or against production.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      summary_id: ${{ steps.summaries.outputs.artifact-id }}
+      web_id: ${{ steps.web.outputs.artifact-id }}
+      web_artifact_url: ${{ steps.web.outputs.artifact-url }}
+      attempt: ${{ github.run_attempt }}
     env:
       TEST_ENV: prod
       BASE_URL: https://www.premieronline.com
       ALLOW_PRODUCTION_TESTS: 'true'
-      TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
-      TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
-      WP_USER: ${{ secrets.WP_USER }}
-      WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
@@ -29,57 +36,134 @@ jobs:
           pwsh bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
       - name: Premier UI
         id: premier
-        continue-on-error: true
+        env:
+          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
         run: dotnet test --no-build --filter 'FullyQualifiedName~HomePageTests|FullyQualifiedName~HeaderTests|FullyQualifiedName~SignInTests|FullyQualifiedName~RegistrationTests' --logger 'trx;LogFileName=premier.trx' --results-directory results/premier
       - name: DemoQA UI
         id: demoqa
-        if: always() && steps.premier.outcome != 'skipped'
-        continue-on-error: true
+        if: ${{ !cancelled() && (steps.premier.outcome == 'success' || steps.premier.outcome == 'failure') }}
         run: dotnet test --no-build --filter 'TestCategory=DemoQA' --logger 'trx;LogFileName=demoqa.trx' --results-directory results/demoqa
       - name: WordPress API
         id: api
-        if: always() && steps.premier.outcome != 'skipped'
-        continue-on-error: true
+        if: ${{ !cancelled() && (steps.premier.outcome == 'success' || steps.premier.outcome == 'failure') }}
+        env:
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
         run: dotnet test --no-build --filter 'FullyQualifiedName~CrudTests|FullyQualifiedName~ValidationTests|FullyQualifiedName~PerformanceTests' --logger 'trx;LogFileName=api.trx' --results-directory results/api
       - name: Configuration unit tests
         id: unit
-        if: always() && steps.premier.outcome != 'skipped'
-        continue-on-error: true
+        if: ${{ !cancelled() && (steps.premier.outcome == 'success' || steps.premier.outcome == 'failure') }}
         run: dotnet test --no-build --filter 'TestCategory=Unit' --logger 'trx;LogFileName=unit.trx' --results-directory results/unit
+      - name: Зібрати репортер
+        id: reporter
+        if: ${{ !cancelled() }}
+        run: dotnet build tools/TestReporting/TestReporting.csproj
       - name: Формування звіту
-        id: report
-        if: always()
+        if: ${{ !cancelled() && steps.reporter.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           PREMIER_OUTCOME: ${{ steps.premier.outcome }}
           DEMOQA_OUTCOME: ${{ steps.demoqa.outcome }}
           API_OUTCOME: ${{ steps.api.outcome }}
           UNIT_OUTCOME: ${{ steps.unit.outcome }}
-        run: python .github/scripts/trx_report.py
-      - name: Зберегти звіти
-        if: always()
+        run: dotnet run --no-build --project tools/TestReporting/TestReporting.csproj -- generate --output "$RUNNER_TEMP/test-report"
+      - name: Перевірити репортер
+        if: ${{ !cancelled() }}
+        run: dotnet test tools/TestReporting.Tests/TestReporting.Tests.csproj
+      - name: Зберегти зведення
+        id: summaries
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-results-${{ github.run_attempt }}
           path: |
-            results/**/*.trx
-            report.md
-            baseline.json
-          if-no-files-found: warn
+            ${{ runner.temp }}/test-report/report.md
+            ${{ runner.temp }}/test-report/baseline.json
+            ${{ runner.temp }}/test-report/telegram-summary.txt
+          if-no-files-found: error
           retention-days: 14
-      - name: Telegram
-        if: always()
+      - name: Зберегти HTML-звіт
+        id: web
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-web-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-report/index.html
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Публікація вебзвіту
+    needs: tests
+    if: >-
+      !cancelled() && needs.tests.result != 'skipped' &&
+      github.actor != 'dependabot[bot]' && vars.PUBLISH_TEST_REPORTS == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: test-report-publication
+    outputs:
+      url: ${{ steps.pages.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Перевірити наявність артефакту
+        if: needs.tests.outputs.web_id == ''
+        run: |
+          echo '::error::HTML-артефакт недоступний для публікації.'
+          exit 1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Зібрати репортер
+        run: dotnet build tools/TestReporting/TestReporting.csproj
+      - name: Завантажити HTML
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.tests.outputs.web_id }}
+          path: ${{ runner.temp }}/report-site
+      - name: Опублікувати та перевірити URL
+        id: pages
+        env:
+          TEST_REPORTS_REPOSITORY: ${{ vars.TEST_REPORTS_REPOSITORY }}
+          TEST_REPORTS_PAGES_TOKEN: ${{ secrets.TEST_REPORTS_PAGES_TOKEN }}
+          REPORT_ATTEMPT: ${{ needs.tests.outputs.attempt }}
+        run: dotnet run --no-build --project tools/TestReporting/TestReporting.csproj -- publish "$RUNNER_TEMP/report-site/index.html"
+
+  telegram:
+    name: Telegram
+    needs: [tests, publish]
+    if: >-
+      !cancelled() && needs.tests.result != 'skipped' && github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Зібрати репортер
+        id: reporter
+        run: dotnet build tools/TestReporting/TestReporting.csproj
+      - name: Завантажити зведення
+        if: needs.tests.outputs.summary_id != ''
+        uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.tests.outputs.summary_id }}
+          path: ${{ runner.temp }}/telegram-report
+      - name: Надіслати повідомлення
+        if: ${{ !cancelled() && steps.reporter.outcome == 'success' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: python .github/scripts/telegram.py
-      - name: Перевірити результат тестів
-        if: always()
-        env:
-          PREMIER: ${{ steps.premier.outcome }}
-          DEMOQA: ${{ steps.demoqa.outcome }}
-          API: ${{ steps.api.outcome }}
-          UNIT: ${{ steps.unit.outcome }}
-          REPORT: ${{ steps.report.outcome }}
-        run: |
-          test "$PREMIER" = success && test "$DEMOQA" = success && test "$API" = success && test "$UNIT" = success && test "$REPORT" = success
+          TELEGRAM_SUMMARY_PATH: ${{ runner.temp }}/telegram-report/telegram-summary.txt
+          TEST_JOB_RESULT: ${{ needs.tests.result }}
+          PUBLICATION_RESULT: ${{ needs.publish.result }}
+          WEB_REPORT_URL: ${{ needs.publish.outputs.url }}
+          WEB_ARTIFACT_URL: ${{ needs.tests.outputs.web_artifact_url }}
+        run: dotnet run --no-build --project tools/TestReporting/TestReporting.csproj -- telegram

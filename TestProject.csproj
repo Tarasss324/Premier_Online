@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Remove="tools/**/*.cs" />
     <None Update="Config/environments.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="testcredentials.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
