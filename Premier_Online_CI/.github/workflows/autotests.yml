@@ -1,0 +1,187 @@
+name: Autotests CI
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CI_BROWSERS: ${{ vars.CI_BROWSERS || 'chromium' }}
+  CI_TRUSTED: ${{ github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+  CI_BRANCH: ${{ github.head_ref || github.ref_name }}
+  CI_PR: ${{ github.event.pull_request.number || '' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify CI reporting scripts
+        run: python3 .github/scripts/test_ci_scripts.py
+      - id: matrix
+        run: python3 .github/scripts/ci_common.py
+
+  tests:
+    name: ${{ matrix.id }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    # WordPress tests change shared data; serialize across workflow runs.
+    # Other jobs have independent groups. queue:max preserves up to 100 pending jobs.
+    concurrency:
+      group: ${{ matrix.suite == 'wordpress' && 'autotests-wordpress-dev' || format('autotests-{0}-{1}-{2}', github.run_id, github.run_attempt, matrix.id) }}
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Setup .NET 10
+        if: env.CI_TRUSTED == 'true' || matrix.suite == 'unit' || matrix.suite == 'demoqa'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore and build
+        if: env.CI_TRUSTED == 'true' || matrix.suite == 'unit' || matrix.suite == 'demoqa'
+        run: |
+          dotnet restore TestProject.csproj
+          dotnet build TestProject.csproj -c Release --no-restore
+      - name: Install Playwright browser and dependencies
+        if: matrix.browser != 'none' && (env.CI_TRUSTED == 'true' || matrix.suite == 'demoqa')
+        env:
+          BROWSER_NAME: ${{ matrix.browser }}
+        run: pwsh bin/Release/net10.0/playwright.ps1 install --with-deps "$BROWSER_NAME"
+      - name: Run tests and collect reduced TRX
+        if: env.CI_TRUSTED == 'true' || matrix.suite == 'unit' || matrix.suite == 'demoqa'
+        env:
+          SUITE_ID: ${{ matrix.id }}
+          SUITE: ${{ matrix.suite }}
+          BROWSER_NAME: ${{ matrix.browser }}
+          BASE_URL: ${{ matrix.suite == 'premier' && vars.PREMIER_STAGE_URL || '' }}
+          TEST_USER_EMAIL: ${{ matrix.suite == 'premier' && secrets.TEST_USER_EMAIL || '' }}
+          TEST_USER_PASSWORD: ${{ matrix.suite == 'premier' && secrets.TEST_USER_PASSWORD || '' }}
+          CI_WORDPRESS_ENABLED: ${{ vars.CI_WORDPRESS_ENABLED }}
+          WP_USER: ${{ matrix.suite == 'wordpress' && secrets.WP_USER || '' }}
+          WP_APP_PASSWORD: ${{ matrix.suite == 'wordpress' && secrets.WP_APP_PASSWORD || '' }}
+        run: python3 .github/scripts/run_suite.py --id "$SUITE_ID" --suite "$SUITE" --browser "$BROWSER_NAME" --output ci-results
+      - name: Record missing or restricted execution
+        if: always()
+        env:
+          SUITE_ID: ${{ matrix.id }}
+          SUITE: ${{ matrix.suite }}
+          BROWSER_NAME: ${{ matrix.browser }}
+        run: python3 .github/scripts/run_suite.py --id "$SUITE_ID" --suite "$SUITE" --browser "$BROWSER_NAME" --output ci-results --finalize
+      - name: Upload TRX and suite manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trx-${{ github.run_attempt }}-${{ matrix.id }}
+          path: ci-results/
+          if-no-files-found: error
+          retention-days: 14
+
+  report:
+    name: Aggregate test report
+    needs: [plan, tests]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Download TRX files
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          pattern: trx-${{ github.run_attempt }}-*
+          path: ci-input
+      - name: Generate Markdown, Telegram report and history
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_URL: ${{ vars.PREMIER_STAGE_URL }}
+        run: python3 .github/scripts/trx_report.py --input ci-input --output ci-report
+      - name: Upload readable report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-report-${{ github.run_attempt }}
+          path: |
+            ci-report/summary.md
+            ci-report/telegram.txt
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload comparison baseline
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-history-${{ github.run_attempt }}
+          path: ci-report/history.json
+          if-no-files-found: error
+          retention-days: 30
+
+  telegram:
+    name: Telegram notification
+    needs: [tests, report]
+    if: ${{ always() && !cancelled() && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      # No checkout or execution of repository code in the notification job.
+      - name: Download report as data
+        uses: actions/download-artifact@v5
+        continue-on-error: true
+        with:
+          name: ci-report-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ci-message
+      - name: Send notification
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REPORT_PATH: ${{ runner.temp }}/ci-message/telegram.txt
+          TEST_JOB_RESULT: ${{ needs.tests.result }}
+          REPORT_JOB_RESULT: ${{ needs.report.result }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, sys, urllib.request
+          token, chat = os.environ['TELEGRAM_BOT_TOKEN'], os.environ['TELEGRAM_CHAT_ID']
+          if not token or not chat:
+              sys.exit('Telegram not configured: add TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID secrets.')
+          path = pathlib.Path(os.environ['REPORT_PATH'])
+          repo, run = os.environ['GITHUB_REPOSITORY'], os.environ['GITHUB_RUN_ID']
+          url = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{run}"
+          status = f"Jobs: tests={os.environ['TEST_JOB_RESULT']}; report={os.environ['REPORT_JOB_RESULT']}"
+          text = path.read_text(encoding='utf-8') if path.is_file() and path.stat().st_size < 1000000 else f'Autotest report unavailable.\n{repo}\n{url}'
+          # Telegram permits 4096 characters; budget in UTF-16 units conservatively.
+          # Send a compact summary instead of flooding a chat with a large failure list.
+          if len(text.encode('utf-16-le')) // 2 > 3500:
+              text = text.split('\nTest type:', 1)[0] + '\nFull class breakdown and failures: ' + url
+              if len(text.encode('utf-16-le')) // 2 > 3500:
+                  text = f'Autotest report too large; see GitHub.\n{url}'
+          text = status + '\n' + text
+          body = json.dumps({'chat_id': chat, 'text': text, 'link_preview_options': {'is_disabled': True}}).encode()
+          request = urllib.request.Request(f'https://api.telegram.org/bot{token}/sendMessage', data=body, headers={'Content-Type': 'application/json'})
+          try:
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  if not json.load(response).get('ok'):
+                      sys.exit('Telegram rejected the message.')
+          except Exception:
+              sys.exit('Telegram delivery failed; check token, chat access and network. No token printed.')
+          print('Telegram notification delivered.')
+          PY
