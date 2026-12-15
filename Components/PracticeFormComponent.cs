@@ -45,15 +45,10 @@ public sealed class PracticeFormComponent(IPage page)
 
     internal ILocator InvalidField(ILocator field) => field.And(InvalidFields);
 
-    internal ILocator InvalidField(string label) => ResultDialog.GetByRole(AriaRole.Row)
+    internal ILocator ResultValue(string label) => ResultDialog.GetByRole(AriaRole.Row)
         .Filter(new() { Has = page.GetByRole(AriaRole.Cell, new() { Name = label, Exact = true }) })
         .GetByRole(AriaRole.Cell).Nth(1);
 
     private static System.Text.RegularExpressions.Regex ExactText(string value) =>
         new($"^{System.Text.RegularExpressions.Regex.Escape(value)}$");
-
-    internal ILocator ResultValue(string label)
-    {
-        throw new NotImplementedException();
-    }
 }

@@ -1,10 +1,7 @@
 using System.Globalization;
-using Allure.Net.Commons;
-using Allure.NUnit;
 using Microsoft.Playwright;
 using Microsoft.Playwright.NUnit;
 using NUnit.Framework;
-using NUnit.Framework.Interfaces;
 using TestProject.Action;
 using TestProject.Pages;
 using TestProject.TestData;
@@ -14,7 +11,6 @@ namespace TestProject.Tests;
 [TestFixture]
 [Category("UI")]
 [Category("DemoQA")]
-[AllureNUnit]
 public class PracticeFormTests : PageTest
 {
     private PracticeFormPage Practice { get; set; } = null!;
@@ -30,7 +26,7 @@ public class PracticeFormTests : PageTest
     {
         var click = new Clicker(Page, TestLogger.For<Clicker>());
         Practice = new PracticeFormPage(Page, click);
-        await AllureApi.Step("Open the DemoQA practice form", () => Practice.OpenAsync());
+        await Practice.OpenAsync();
     }
 
     [Test]
@@ -46,38 +42,31 @@ public class PracticeFormTests : PageTest
             State = "NCR",
             City = "Delhi"
         };
-        await AllureApi.Step("Fill all fields and upload a test picture", async () =>
+        await Practice.FillAsync(data);
+        await Practice.UploadPictureAsync(new FilePayload
         {
-            await Practice.FillAsync(data);
-            await Practice.UploadPictureAsync(new FilePayload
-            {
-                Name = "student.png",
-                MimeType = "image/png",
-                Buffer = Convert.FromBase64String(
-                    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG1kAAAAASUVORK5CYII=")
-            });
+            Name = "student.png",
+            MimeType = "image/png",
+            Buffer = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG1kAAAAASUVORK5CYII=")
         });
-        await AllureApi.Step("Submit the practice form", () => Practice.SubmitAsync());
-        await AllureApi.Step("Verify every value in the submission result", async () =>
-        {
-            await Expect(Practice.Form.ResultDialog).ToBeVisibleAsync();
-            await VerifyRequiredResultAsync(data);
-            foreach (var (label, value) in new[]
-            {
-                ("Student Email", data.Email),
-                ("Date of Birth", "15 May,1995"),
-                ("Subjects", "Maths, English"),
-                ("Hobbies", "Sports, Reading"),
-                ("Picture", "student.png"),
-                ("Address", data.Address),
-                ("State and City", "NCR Delhi")
-            })
-            {
-                await Expect(Practice.Form.ResultValue(label)).ToHaveTextAsync(value);
-            }
+        await Practice.SubmitAsync();
 
-            await AttachScreenshotAsync("Practice form submission result");
-        });
+        await Expect(Practice.Form.ResultDialog).ToBeVisibleAsync();
+        await VerifyRequiredResultAsync(data);
+        foreach (var (label, value) in new[]
+        {
+            ("Student Email", data.Email),
+            ("Date of Birth", "15 May,1995"),
+            ("Subjects", "Maths, English"),
+            ("Hobbies", "Sports, Reading"),
+            ("Picture", "student.png"),
+            ("Address", data.Address),
+            ("State and City", "NCR Delhi")
+        })
+        {
+            await Expect(Practice.Form.ResultValue(label)).ToHaveTextAsync(value);
+        }
     }
 
     [Test]
@@ -187,34 +176,5 @@ public class PracticeFormTests : PageTest
         await Expect(Practice.Form.Root).ToContainClassAsync("was-validated");
         await Expect(Practice.Form.InvalidFields).Not.ToHaveCountAsync(0);
         await Expect(Practice.Form.ResultDialog).ToBeHiddenAsync();
-    }
-
-    private async Task AttachScreenshotAsync(string name)
-    {
-        var screenshot = await Page.ScreenshotAsync(new()
-        {
-            FullPage = true,
-            Animations = ScreenshotAnimations.Disabled,
-            Timeout = 10_000
-        });
-        AllureApi.AddAttachment(name, "image/png", screenshot, ".png");
-    }
-
-    [TearDown]
-    public async Task AttachFailureScreenshotAsync()
-    {
-        if (TestContext.CurrentContext.Result.Outcome.Status != TestStatus.Failed)
-        {
-            return;
-        }
-
-        try
-        {
-            await AttachScreenshotAsync("Practice form failure");
-        }
-        catch (Exception exception)
-        {
-            TestContext.Progress.WriteLine($"Could not attach failure screenshot: {exception.Message}");
-        }
     }
 }

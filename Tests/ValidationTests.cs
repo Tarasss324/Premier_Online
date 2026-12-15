@@ -1,3 +1,4 @@
+using System.Net;
 using NUnit.Framework;
 using TestProject.TestData;
 using static Microsoft.Playwright.Assertions;
@@ -35,10 +36,14 @@ public class ValidationTests : ApiTestBase
  
         try
         {
-            // WordPress HTML-encodes the rendered title
-            var rendered = post.GetProperty("title").GetProperty("rendered").GetString();
-            Assert.That(rendered, Does.Contain("&amp;"));
-            Assert.That(rendered, Does.Contain("&lt;&gt;"));
+            var title = post.GetProperty("title");
+            var rendered = WebUtility.HtmlDecode(title.GetProperty("rendered").GetString())
+                ?.Replace('“', '"').Replace('”', '"');
+            Assert.Multiple(() =>
+            {
+                Assert.That(title.GetProperty("raw").GetString(), Is.EqualTo(PostData.SpecialCharactersTitle));
+                Assert.That(rendered, Is.EqualTo(PostData.SpecialCharactersTitle));
+            });
         }
         finally
         {

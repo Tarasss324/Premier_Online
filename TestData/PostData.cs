@@ -6,6 +6,7 @@ internal static class PostData
     public const string CreatedTitle = "Test Post from Playwright";
     public const string UpdatedTitle = "Updated Test Post";
     public const string PatchedTitle = "Patched Title Only";
+    public const string SpecialCharactersTitle = "Test with & symbols <>\"";
 
     public static object ForCreate() => new
     {
@@ -43,7 +44,7 @@ internal static class PostData
 
     public static object WithSpecialCharacters() => new
     {
-        title = "Test with & symbols <>\"",
+        title = SpecialCharactersTitle,
         content = "Testing special characters",
         status = "draft"
     };

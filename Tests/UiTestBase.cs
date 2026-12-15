@@ -1,19 +1,14 @@
-using Allure.Net.Commons;
-using Allure.NUnit;
 using Microsoft.Playwright;
 using Microsoft.Playwright.NUnit;
 using NUnit.Framework;
-using NUnit.Framework.Interfaces;
+using TestProject.Action;
 using TestProject.Components;
 using TestProject.Config;
 using TestProject.Pages;
-using TestProject.Action;
-using NUnit.Framework.Internal;
 
 namespace TestProject.Tests;
 
 [Category("UI")]
-[AllureNUnit]
 public abstract class UiTestBase : PageTest
 {
     protected HomePage Home { get; private set; } = null!;
@@ -21,9 +16,6 @@ public abstract class UiTestBase : PageTest
     protected RegistrationPage Registration { get; private set; } = null!;
     protected SignInPage SignIn { get; private set; } = null!;
     protected Clicker Click { get; private set; } = null!;
-
-
-
     public override BrowserNewContextOptions ContextOptions()
     {
         return new()
@@ -43,36 +35,6 @@ public abstract class UiTestBase : PageTest
         Header = new HeaderComponent(Page);
         Registration = new RegistrationPage(Page, Click);
         SignIn = new SignInPage(Page, Click);
-        await AllureApi.Step("Open the home page", () => Home.OpenHomePageAsync());
-    }
-
-    protected async Task AttachScreenshotAsync(string name)
-    {
-        var screenshot = await Page.ScreenshotAsync(new()
-        {
-            FullPage = true,
-            Animations = ScreenshotAnimations.Disabled,
-            Timeout = 10_000
-        });
-
-        AllureApi.AddAttachment(name, "image/png", screenshot, ".png");
-    }
-
-    [TearDown]
-    public async Task AttachFailureScreenshotAsync()
-    {
-        if (TestContext.CurrentContext.Result.Outcome.Status != TestStatus.Failed)
-        {
-            return;
-        }
-
-        try
-        {
-            await AttachScreenshotAsync("Failure screenshot");
-        }
-        catch (Exception exception)
-        {
-            TestContext.Progress.WriteLine($"Could not attach failure screenshot: {exception.Message}");
-        }
+        await Home.OpenHomePageAsync();
     }
 }
