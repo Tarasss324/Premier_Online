@@ -1,67 +1,3 @@
-import datetime as dt
-import hashlib
-import json
-import os
-from pathlib import Path
-import re
-import urllib.request
-import xml.etree.ElementTree as ET
-import zipfile
-from io import BytesIO
-
-SPECS = {"premier": ("UI Premier Online", "Chromium"), "demoqa": ("UI DemoQA", "Chromium"), "api": ("WordPress API", None), "unit": ("Configuration unit", None)}
-NS = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
-
-
-def duration(value):
-    if not value:
-        return None
-    try:
-        days, time = value.split('.', 1) if re.match(r'^\d+\.\d{2}:', value) else ('0', value)
-        hours, minutes, seconds = time.split(':')
-        return int(days) * 86400 + int(hours) * 3600 + int(minutes) * 60 + float(seconds)
-    except (ValueError, TypeError):
-        return None
-
-
-def parse(path, group):
-    root = ET.parse(path).getroot()
-    defs = {}
-    for node in root.findall('.//t:UnitTest', NS):
-        method = node.find('t:TestMethod', NS)
-        defs[node.get('id')] = method.get('className', 'Н/Д').split(',')[0] if method is not None else 'Н/Д'
-    rows = []
-    for node in root.findall('./t:Results/t:UnitTestResult', NS):
-        outcome = node.get('outcome', '')
-        state = {'Passed': 'passed', 'Failed': 'failed', 'NotExecuted': 'skipped'}.get(outcome, 'unknown')
-        error = node.findtext('./t:Output/t:ErrorInfo/t:Message', '', NS)
-        rows.append({'name': node.get('testName', 'Н/Д'), 'class': defs.get(node.get('testId'), 'Н/Д'),
-                     'state': state, 'duration': duration(node.get('duration')), 'error': error, 'group': group})
-    times = root.find('./t:Times', NS)
-    return rows, (times.get('start'), times.get('finish')) if times is not None else (None, None)
-
-
-def counts(rows):
-    return [sum(r['state'] == s for r in rows) for s in ('passed', 'failed', 'skipped', 'unknown')] + [len(rows)]
-
-
-def pct(n, total):
-    return f'{n * 100 / total:.1f}%' if total else 'Н/Д'
-
-
-def line(label, rows):
-    p, f, s, u, n = counts(rows)
-    return f'| {clean(label)} | {p} ({pct(p,n)}) | {f} ({pct(f,n)}) | {s} ({pct(s,n)}) | {u} | {n} |'
-
-
-def clean(s):
-    return str(s).replace('|', '\\|').replace('\n', ' ').replace('\r', ' ')
-
-
-def github_get(url):
-    req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json', 'User-Agent': 'trx-report'})
-    with urllib.request.urlopen(req, timeout=15) as response:
-        return response.read()
 
 
 def previous(signature):
@@ -101,8 +37,11 @@ def main():
                 issues.append(f'{group}: немає результатів тестів')
         except (OSError, ET.ParseError):
             issues.append(f'{group}: TRX відсутній або пошкоджений')
-        if os.getenv(group.upper() + '_OUTCOME') not in ('success', 'failure'):
+        outcome = os.getenv(group.upper() + '_OUTCOME')
+        if outcome not in ('success', 'failure'):
             issues.append(f'{group}: запуск не завершився звичайним чином')
+        elif outcome == 'failure' and not any(r['group'] == group and r['state'] == 'failed' for r in all_rows):
+            issues.append(f'{group}: команда тестування завершилась помилкою, але у TRX немає Failed-тестів')
     p, f, s, u, n = counts(all_rows)
     if u:
         issues.append(f'Невідомих статусів: {u}; вони не зараховані до успішних')
@@ -150,8 +89,14 @@ def main():
         gp, gf, gs, gu, gn = counts([r for r in all_rows if r['group'] == group])
         group_text.append(f'{title}: {gp}/{gf}/{gs}/{gu}/{gn} (pass {pct(gp, gn)})')
     Path('telegram-summary.txt').write_text(f"{'НЕПОВНИЙ ЗВІТ' if issues else 'ТЕСТИ: ' + ('ПОМИЛКА' if f else 'ЗАВЕРШЕНО')}\nPassed/failed/skipped/unknown/total: {p}/{f}/{s}/{u}/{n}\nPass {pct(p,n)}, fail {pct(f,n)}, skip {pct(s,n)}\n{segments}\n" + '\n'.join(group_text) + '\n' + ('Порівняння недоступне' if old is None else f'Зміна pass rate: {p*100/n-old:+.1f} п.п.'), encoding='utf-8')
-    if issues or f or not n:
+    print(f'TRX report: total={n}, passed={p}, failed={f}, skipped={s}, unknown={u}')
+    print('Report files created: report.md, telegram-summary.txt')
+    for issue in issues:
+        print(f'Report issue: {issue}')
+    if issues or not n:
+        print('Report is incomplete. See report.md for details.')
         raise SystemExit(1)
+    print('Report generated successfully. Test failures are handled by the final workflow step.')
 
 
 if __name__ == '__main__':
