@@ -1,0 +1,85 @@
+name: Автотести
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  tests:
+    # Fork code must never run with production credentials or against production.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      TEST_ENV: prod
+      BASE_URL: https://www.premieronline.com
+      ALLOW_PRODUCTION_TESTS: 'true'
+      TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+      TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+      WP_USER: ${{ secrets.WP_USER }}
+      WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build
+        run: |
+          dotnet restore
+          dotnet build --no-restore
+          pwsh bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
+      - name: Premier UI
+        id: premier
+        continue-on-error: true
+        run: dotnet test --no-build --filter 'FullyQualifiedName~HomePageTests|FullyQualifiedName~HeaderTests|FullyQualifiedName~SignInTests|FullyQualifiedName~RegistrationTests' --logger 'trx;LogFileName=premier.trx' --results-directory results/premier
+      - name: DemoQA UI
+        id: demoqa
+        if: always() && steps.premier.outcome != 'skipped'
+        continue-on-error: true
+        run: dotnet test --no-build --filter 'TestCategory=DemoQA' --logger 'trx;LogFileName=demoqa.trx' --results-directory results/demoqa
+      - name: WordPress API
+        id: api
+        if: always() && steps.premier.outcome != 'skipped'
+        continue-on-error: true
+        run: dotnet test --no-build --filter 'FullyQualifiedName~CrudTests|FullyQualifiedName~ValidationTests|FullyQualifiedName~PerformanceTests' --logger 'trx;LogFileName=api.trx' --results-directory results/api
+      - name: Configuration unit tests
+        id: unit
+        if: always() && steps.premier.outcome != 'skipped'
+        continue-on-error: true
+        run: dotnet test --no-build --filter 'TestCategory=Unit' --logger 'trx;LogFileName=unit.trx' --results-directory results/unit
+      - name: Формування звіту
+        id: report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREMIER_OUTCOME: ${{ steps.premier.outcome }}
+          DEMOQA_OUTCOME: ${{ steps.demoqa.outcome }}
+          API_OUTCOME: ${{ steps.api.outcome }}
+          UNIT_OUTCOME: ${{ steps.unit.outcome }}
+        run: python .github/scripts/trx_report.py
+      - name: Зберегти звіти
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            results/**/*.trx
+            report.md
+            baseline.json
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Telegram
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python .github/scripts/telegram.py
+      - name: Перевірити результат тестів
+        if: always()
+        env:
+          PREMIER: ${{ steps.premier.outcome }}
+          DEMOQA: ${{ steps.demoqa.outcome }}
+          API: ${{ steps.api.outcome }}
+          UNIT: ${{ steps.unit.outcome }}
+          REPORT: ${{ steps.report.outcome }}
+        run: |
+          test "$PREMIER" = success && test "$DEMOQA" = success && test "$API" = success && test "$UNIT" = success && test "$REPORT" = success
