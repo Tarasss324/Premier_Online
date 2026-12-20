@@ -32,6 +32,8 @@ internal static class TestDiagnostics
         var name = (test.Method ?? "").Split('(', 2)[0].Split('.').Last();
         if (!Regex.IsMatch(name, @"\A[\p{L}_][\p{L}\p{N}_]*\z"))
             name = "Назва недоступна";
+        var caseId = Regex.Match(test.Name, @"\AAUTH-\d{3}(?:_|$)");
+        if (caseId.Success) name = caseId.Value.TrimEnd('_') + " · " + name;
         var reason = Classify(test.Error)?.Name ?? test.State switch
         {
             TestStatus.Broken when test.Outcome == "Timeout" => "Перевищено час очікування",

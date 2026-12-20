@@ -126,45 +126,55 @@ dotnet test tools/TestReporting.Tests/TestReporting.Tests.csproj
 
 ### GitHub Actions і Telegram
 
-`Автотести` у [tests.yml](.github/workflows/tests.yml) запускає наявні NUnit-команди послідовно. Консольний проєкт [TestReporting](tools/TestReporting/TestReporting.csproj) використовує стандартну бібліотеку .NET. Команда `generate` читає TRX, готує зведення для Actions і Telegram та формує HTML із вбудованого [шаблону](tools/TestReporting/report.html). Артефакт `test-web-report-<номер-спроби>` містить автономний `index.html`, а `test-results-<номер-спроби>` — зведення і базу порівняння, коли доступні всі результати. GitHub зберігає артефакти до 14 днів у межах політики репозиторію. Завантаження може вимагати входу в GitHub. [Документація про артефакти GitHub Actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts).
+[Workflow](.github/workflows/tests.yml) оновлено для VSTest/TRX. Параметри й перевірку політики виконує [Invoke-Tests.ps1](tools/ci/Invoke-Tests.ps1). Секрети не передаються PR-коду.
 
-Під час невдалого тесту наступні групи й формування звіту продовжуються. Збій команди, неповні результати або помилка формування чи завантаження звіту залишають тестове завдання червоним. Якщо публікацію не ввімкнено, завдання Pages пропускається. Коли її ввімкнено, збій завантаження або перевірки URL завершує окреме завдання помилкою, навіть якщо тести успішні. Збій доставки Telegram також позначається окремо.
+- **PR:** build, конфігураційні Unit та локальні тести репортера; без звернення до Premier/WordPress і без Telegram.
+- **Push до main:** ті самі перевірки плюс гостьовий Finmore Smoke `AUTH-019`, без submit, входу чи секретів.
+- **Ручний запуск:** лише default branch; `environment=STAGE/PROD`, `browser=chromium/firefox/webkit`, `suite=All/Smoke/Regression/UI/API/E2E/Unit`, `workers=1/2/4`.
+- `All` запускає основний проєкт без `--filter`; API не дублюється для кожного браузера. Існуючі Explicit-кейси автоматично не вмикаються. Тести репортера виконуються окремо та також включаються у фактичні підсумки як Unit.
+- Suite-фільтри використовують NUnit-категорії; browser та workers передаються runner як `Playwright.BrowserName` та `NUnit.NumberOfTestWorkers`. Finmore залишається NonParallelizable. Погоджені бізнес-очікування не змінені.
 
-Команда `telegram` читає `telegram-summary.json` після завершення завдання публікації та формує повідомлення в режимі HTML. Дату показує за `Europe/Kyiv`, а тривалість визначає за мітками TRX. Браузер береться з `PLAYWRIGHT_BROWSER`, яку workflow встановлює для Playwright. Кнопка **Full Report** з’являється після підтвердження вебпублікації. **Failures** відкриває фільтрований звіт за наявності неуспішних або перерваних тестів. Коли доступний лише артефакт, повідомлення містить кнопку **Download Report**. [Формат повідомлень і кнопок Telegram Bot API](https://core.telegram.org/bots/api#sendmessage), [налаштування браузера Playwright .NET](https://playwright.dev/dotnet/docs/browsers#run-tests-on-different-browsers).
+Для live-наборів потрібен ручний `allow_operations=true`: входи й операції лише з дозволеними власними тестовими даними. Для Premier на чинному production потрібні **обидва** `environment=PROD` та `allow_production=true`. Це ручний виняток за уточненням користувача; PR/push ніколи не вмикають production. Стандартна PROD-реєстрація залишається Explicit через CAPTCHA.
 
-У **Settings → Secrets and variables → Actions** для доставки потрібні `TELEGRAM_BOT_TOKEN` та `TELEGRAM_CHAT_ID`. `TEST_USER_EMAIL`, `TEST_USER_PASSWORD`, `WP_USER` та `WP_APP_PASSWORD` передаються відповідним тестовим крокам. Публікація Pages має окремі налаштування в розділі нижче. Генерація звіту та попередній перегляд працюють без секретів Telegram.
+STAGE не підміняється production. Для нього встановіть repository/environment variable `PREMIER_STAGE_URL` та додайте його реальний непродуктивний host у stage allowlist `Config/environments.json`. Наявний `.env.stage` із production URL не є готовим STAGE. Для API/E2E-only suite Premier URL не потрібен.
 
-Репортер зберігає в тому самому `baseline.json` відсоток успішності, кількість Passed і Failed, браузер та доступну тривалість. Для динаміки використовує попередній завершений запуск того самого workflow, події, гілки, набору тестів і браузера. Артефакти старого формату підходять для Markdown-порівняння відсотка, а для динаміки Telegram потрібен попередній артефакт із новими лічильниками. Якщо такого запуску немає, секція динаміки прихована.
+У GitHub налаштуйте Environments `CI`, `STAGE`, `PROD`; для STAGE/PROD — дозволену default branch та потрібні approval rules. Ручний workflow має бути у default branch. Поточний тригер push налаштовано на `main`.
 
-У легенді Telegram `NotExecuted` з TRX відображається як **Not Executed**. HTML і Markdown включають ці сценарії до кількості пропущених. Аварійні результати TRX, зокрема `Error`, `Timeout` та `Aborted`, потрапляють до **Broken**. Якщо NUnit записав рядок як `Failed`, його помилка залишається у **Failed Tests** навіть за типу `TimeoutException`. Повідомлення про неповний прогін або некоректні лічильники показує стан запуску без загальної статистики.
+Для відповідних ручних наборів використовуються Secrets:
 
-#### Попередній перегляд Telegram
+- `TEST_USER_EMAIL`, `TEST_USER_PASSWORD` — дозволений Premier-профіль;
+- `WP_USER`, `WP_APP_PASSWORD` — дозволений тестовий WordPress;
+- `FINMORE_USER_EMAIL`, `FINMORE_USER_PASSWORD` — дозволений публічний демопрофіль, доступний у кожному чистому контексті Finmore;
+- variable `FINMORE_ABSENT_EMAIL` — синтетична адреса, гарантовано відсутня у початковому demo fixture;
+- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` — доставка після довіреного workflow.
 
-Після команди `generate` виконайте:
+Відсутні обов’язкові дані live-suite зупиняють preflight, не створюють зелений порожній прогін. Назва environment у ручному запуску визначає Premier; WordPress і Finmore зберігають власні тестові цілі. Значення секретів не додавайте в YAML чи команди, що друкуються.
+
+### TRX та діагностика CI
+
+Сирий стандартний TRX є джерелом фактичних outcomes, тривалостей та лічильників. Команда наявного репортера `workflow-report RAW_PATH OUTPUT_PATH` формує summary й копії **стандартного TRX** для завантаження. З публікаційних копій вилучені Output/ErrorInfo, screenshots/attachments, значення аргументів, machine/user paths; ID, outcomes, timings та counters зберігаються. Службові назви варіантів нормалізовано. Це не приховує падіння тестів.
+
+Артефакт `trx-<run>-<attempt>-<job>-<browser>` містить відредаговані TRX. Окремий `summary-...` містить Markdown і `telegram-summary.json`. Зберігання — 14 днів у межах repository policy. Завантаження потребує відповідних прав GitHub; посилання перестає діяти після видалення/expiry. Після failure виконується `always()` upload; cancellation/втрата runner можуть не дати його завершити.
+
+Raw console та failure snapshots залишаються у тимчасовому каталозі runner і не друкуються/не завантажуються: вони можуть містити введені значення. У цьому етапі нові traces чи screenshots не ввімкнено. Початковий exit code тестів зберігається; жодні репорти чи сповіщення не перетворюють failed job на success. Немає TRX або виконано 0 тестів — це помилка звіту, не успіх.
+
+### Telegram у новому CI-профілі
+
+Workflow задає `REPORT_PROFILE=trx`: точний шаблон Framework Architect v1.1 із SUCCESS/WARNING/FAILED/CANCELLED, п’ятьма лічильниками, 10 сегментами, датою Europe/Kyiv та фактичними UI/API/E2E/Unit. Тестові помилки, build/runner/report/upload failure і cancellation не приховуються. Якщо adapter позначає NUnit Ignore/Explicit як NotExecuted, це явно пояснюється без вигаданого розподілу.
+
+Дві URL-кнопки в окремих рядках: **📥 Download Report** → реальний TRX artifact-url, **🔗 GitHub Actions** → run URL. Без артефакту — **Report unavailable**, без фальшивого download URL. Одне повідомлення після довіреного push/manual; PR і Dependabot не отримують секретів сповіщень. Відсутні Telegram secrets або помилка доставки позначають окрему помилку job.
+
+Локальний перегляд без надсилання:
 
 ```sh
-dotnet run --project tools/TestReporting/TestReporting.csproj -- telegram --dry-run
+REPORT_PROFILE=trx TELEGRAM_SUMMARY_PATH=path/to/telegram-summary.json \
+  dotnet run --project tools/TestReporting/TestReporting.csproj -- telegram --dry-run
 ```
 
-Команда виводить JSON із HTML-полем `text` та рядами кнопок у `reply_markup.inline_keyboard`, якщо для них доступні URL. Вона не звертається до Telegram. Для іншого каталогу звіту задайте `TELEGRAM_SUMMARY_PATH` зі шляхом до його `telegram-summary.json`.
+Без реальних GitHub run/artifact metadata preview не вигадує посилання. Живий workflow чи sendMessage агент автоматично не запускає.
 
-Після скасування workflow завдання публікації та доставки не стартують. PR із форків пропускають workflow jobs, а запуски від Dependabot пропускають публікацію і Telegram. Під час повторного запуску тести створюють окремі артефакти за номером спроби. Якщо повторено лише публікацію або Telegram, вони використовують ID артефакту і номер спроби того завдання, яке виконувало тести. Повторна спроба доставки через інтерфейс GitHub може надіслати нове повідомлення. [Правила повторних запусків GitHub Actions](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs).
+### Наявний HTML/Pages — необов’язкова локальна можливість
 
-### Увімкнення публічної вебсторінки
+Попередні `generate`, `publish` та legacy Telegram formatter збережено для сумісності; локальна генерація HTML з попереднього розділу працює як раніше. Новий workflow не генерує HTML і не виконує Pages publication; `PUBLISH_TEST_REPORTS` більше не вмикає автоматичну публікацію в ньому. Новий HTML-сервер не додавався. Виклик `publish` потребує окремого дозволу й налаштування TEST_REPORTS_REPOSITORY/TEST_REPORTS_PAGES_TOKEN, як і раніше.
 
-Увімкніть Pages лише після погодження публічного доступу до зведених результатів. Поточний проєкт розміщений в особистому репозиторії. Якщо звіти мають бути доступні тільки визначеним користувачам, залиште публікацію вимкненою. Для закритого варіанта потрібен окремий хостинг з автентифікацією або приватний Pages-сайт у репозиторії організації GitHub Enterprise Cloud та інтеграція для перевірки доступу. [Керування видимістю GitHub Pages](https://docs.github.com/en/enterprise-cloud@latest/pages/getting-started-with-github-pages/changing-the-visibility-of-your-github-pages-site).
-
-1. У погодженому окремому репозиторії для звітів створіть гілку `gh-pages` із файлом `.nojekyll` у корені. У **Settings → Pages** виберіть **Deploy from a branch → gh-pages → /(root)** і дочекайтеся HTTPS-адреси сайту. Окремий репозиторій дозволяє додавати звіти без змін наявного сайту та без запуску автотестів від кожної публікації. [Налаштування джерела публікації](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
-2. Створіть fine-grained PAT із доступом лише до репозиторію звітів. Потрібні **Contents: Read and write** та **Pages: Read-only**. Акаунт токена має мати право запису в гілку публікації й підтверджену адресу електронної пошти. Збережіть токен як secret `TEST_REPORTS_PAGES_TOKEN` у **Settings → Environments → test-report-publication** в репозиторії автотестів. Надавайте доступ до цього environment лише довіреним гілкам. Вбудований `GITHUB_TOKEN` використовується для читання коду й історії артефактів. [API для збереження файлів](https://docs.github.com/en/rest/repos/contents#create-or-update-file-contents), [API GitHub Pages](https://docs.github.com/en/rest/pages/pages#get-a-github-pages-site).
-3. У **Settings → Secrets and variables → Actions → Variables** додайте `TEST_REPORTS_REPOSITORY` зі значенням у форматі `власник/репозиторій`. Для активації встановіть репозиторну змінну `PUBLISH_TEST_REPORTS` у `true`. Публікація виконується для запусків цього репозиторію, дозволених правилами environment.
-
-Команда `publish` отримує адресу з API Pages і додає `runs/<ID-репозиторію>/<ID-запуску>/<номер-спроби>/index.html` у гілку. Кожна спроба має власний URL. Повторна публікація перевіряє ідентичність уже записаного файла, а паралельні публікації повторюють запит у разі конфлікту. Публікатор передає URL далі лише після отримання тієї самої HTML-сторінки за HTTPS без автентифікації. Перевірка очікує розгортання до 10 хвилин. Окремий HTML може мати розмір до 1 МБ. Опубліковані звіти зберігаються до видалення адміністратором із джерела Pages. Автоматичного очищення немає, а Git зберігає історію. Стежте за квотами Pages під час тривалого використання. [Ліміти GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits).
-
-### Перевірка на GitHub
-
-1. Залиште `PUBLISH_TEST_REPORTS` вимкненим і запустіть **Actions → Автотести → Run workflow**. Перевірте Markdown у **Summary**, розпакуйте HTML-артефакт і відкрийте `index.html`. У Telegram перевірте кнопки **Download Report** і **GitHub Actions**.
-2. Після погодження й налаштування Pages повторіть запуск. Дочекайтеся зеленого завдання публікації, відкрийте URL із Telegram у приватному вікні браузера і звірте гілку, SHA та підрахунки з Actions. **Re-run all jobs** має створити інший URL, а попередня адреса має залишитися доступною.
-3. Для контрольованої перевірки використовуйте довірену гілку, дозволену в environment. Для зеленого сценарію запустіть workflow із тестовою конфігурацією лише для наявних груп, узгодивши список `--groups` із командами. Для червоного сценарію тимчасово додайте в цій гілці unit-тест із невдалою перевіркою. Перевірте, що тестове завдання червоне, HTML показує невдалий тест, а Telegram отримує посилання після публікації.
-4. Щоб перевірити помилку публікації, використайте окреме тестове налаштування з увімкненим `PUBLISH_TEST_REPORTS` і видаліть токен або вкажіть некоректну ціль. Очікуються червоне завдання публікації та Telegram із резервним посиланням.
-
-У CI звіт використовує назви методів і класів із коду, приховує аргументи параметризованих тестів і показує категорії помилок. Сирі TRX, stack traces, stdout і вкладення не завантажуються до артефактів та Pages. У наявних тестах немає налаштованого збору скриншотів, відео чи trace. Локальний звіт показує короткий текст помилки, маскуючи відомі значення зі змінних процесу, URL, електронні адреси та поширені поля з обліковими даними. Маскування не розпізнає довільні персональні дані. Переглядайте локальний HTML перед поширенням. Метадані вебзвіту, зокрема назва гілки, імена тестів і час запуску, будуть видимі відвідувачам публічного Pages-сайту.
+Докази локальної перевірки та відомі обмеження: [workflow-update.md](docs/architecture/workflow-update.md).

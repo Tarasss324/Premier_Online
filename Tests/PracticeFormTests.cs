@@ -11,6 +11,7 @@ namespace TestProject.Tests;
 [TestFixture]
 [Category("UI")]
 [Category("DemoQA")]
+[Category("Regression")]
 public class PracticeFormTests : PageTest
 {
     private PracticeFormPage Practice { get; set; } = null!;

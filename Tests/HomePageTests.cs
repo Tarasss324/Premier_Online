@@ -7,7 +7,7 @@ namespace TestProject.Tests;
 [TestFixture]
 public class HomePageTests : UiTestBase
 {
-    [Test]
+    [Test, Category("Smoke")]
     public async Task HomePageOpensSuccessfully()
     {
         await Expect(Page).ToHaveURLAsync($"{TestConfig.BaseUrl}/");

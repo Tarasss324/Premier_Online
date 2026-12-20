@@ -31,7 +31,7 @@ internal sealed record ProblemTest(string Name, string Reason);
 
 internal sealed record RunNotification([property: JsonRequired] RunStatistics Statistics, [property: JsonRequired] bool Incomplete,
     DateTimeOffset? Start, double? Duration,
-    string? Browser, string? Runner, string[] Groups, ProblemTest[] Failures, ProblemTest[] Broken, RunBaseline? Previous)
+    string? Browser, string? Runner, string[] Groups, ProblemTest[] Failures, ProblemTest[] Broken, RunBaseline? Previous, string[]? TestTypes = null)
 {
     public const string FileName = "telegram-summary.json";
 

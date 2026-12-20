@@ -9,6 +9,7 @@ using TestProject.Pages;
 namespace TestProject.Tests;
 
 [Category("UI")]
+[Category("Regression")]
 public abstract class UiTestBase : PageTest
 {
     protected HomePage Home { get; private set; } = null!;

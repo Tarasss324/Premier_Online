@@ -12,6 +12,8 @@ namespace TestReporting
             {
                 switch (args.FirstOrDefault())
                 {
+                    case "workflow-report" when args.Length == 3:
+                        return WorkflowReport.Generate(args[1], args[2], env);
                     case "generate":
                         using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) })
                         {

@@ -42,7 +42,7 @@ public class SignInTests : UiTestBase
         await Expect(SignIn.Form.AuthenticationError).ToContainTextAsync(SignInFormComponent.InvalidCredentialsMessage);
     }
 
-    [Test]
+    [Test, Category("Smoke")]
     public async Task SignInSucceedsWithValidCredentials()
     {
         var credentials = await TestCredentials.LoadAsync();

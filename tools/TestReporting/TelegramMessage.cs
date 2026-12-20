@@ -44,6 +44,7 @@ internal static class TelegramFormat
 
     public static TelegramMessage Build(RunNotification? run, Func<string, string?> env)
     {
+        if (env("REPORT_PROFILE") == "trx") return WorkflowTelegramFormat.Build(run, env);
         var stats = run?.Statistics;
         var valid = stats is { IsValid: true };
         var complete = valid && run!.Incomplete == false;

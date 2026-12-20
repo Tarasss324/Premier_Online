@@ -8,6 +8,8 @@ using TestProject.Config;
 
 namespace TestProject.Tests;
 
+[Category("API")]
+[Category("Regression")]
 public abstract class ApiTestBase
 {
     protected const string BaseUrl = "https://dev.emeli.in.ua/wp-json/wp/v2/";
