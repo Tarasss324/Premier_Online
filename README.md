@@ -130,7 +130,7 @@ dotnet test tools/TestReporting.Tests/TestReporting.Tests.csproj
 
 - **PR:** build, конфігураційні Unit та локальні тести репортера; без звернення до Premier/WordPress і без Telegram.
 - **Push до main:** ті самі перевірки плюс гостьовий Finmore Smoke `AUTH-019`, без submit, входу чи секретів.
-- **Ручний запуск:** лише default branch; `environment=STAGE/PROD`, `browser=chromium/firefox/webkit`, `suite=All/Smoke/Regression/UI/API/E2E/Unit`, `workers=1/2/4`.
+- **Ручний запуск:** лише default branch; `environment=STAGE/PROD`, `browser=chromium/firefox/webkit`, `suite=All/Smoke/Regression/UI/API/E2E/Unit`, `workers=1/2/4`. Прапорець `send_telegram=true` увімкнений за замовчуванням; `false` вимикає лише Telegram для цього ручного запуску, залишаючи тести, summary та TRX-артефакти.
 - `All` запускає основний проєкт без `--filter`; API не дублюється для кожного браузера. Існуючі Explicit-кейси автоматично не вмикаються. Тести репортера виконуються окремо та також включаються у фактичні підсумки як Unit.
 - Suite-фільтри використовують NUnit-категорії; browser та workers передаються runner як `Playwright.BrowserName` та `NUnit.NumberOfTestWorkers`. Finmore залишається NonParallelizable. Погоджені бізнес-очікування не змінені.
 
@@ -150,6 +150,16 @@ STAGE не підміняється production. Для нього встанов
 
 Відсутні обов’язкові дані live-suite зупиняють preflight, не створюють зелений порожній прогін. Назва environment у ручному запуску визначає Premier; WordPress і Finmore зберігають власні тестові цілі. Значення секретів не додавайте в YAML чи команди, що друкуються.
 
+### Ручний запуск із GitHub
+
+Після публікації workflow у default branch: **GitHub → Actions → Автотести → Run workflow → main**. Виберіть suite/environment/browser, за потреби workers; прапорець **Send report to Telegram** початково увімкнений. Для live-сценаріїв підтвердьте наявні операційні дозволи, потім натисніть **Run workflow**.
+
+Для першої перевірки без live-запитів виберіть `suite=Unit`, `environment=STAGE`, `browser=chromium`, `workers=1`, `send_telegram=true`; `allow_operations=false` і `allow_production=false`. Цей Unit-набір не потребує Premier STAGE URL або облікових даних сайтів. Застосовуються чинні GitHub Environment approvals; для фактичного повідомлення потрібні наявні Telegram Secrets.
+
+За поточними defaults `suite=All`, `environment=STAGE`: такий live-набір потребує справжнього STAGE, підготовлених даних і явного `allow_operations=true`. Значення `Default` з ілюстрації не додавалося як вигадане середовище. Усі старі defaults залишені без змін.
+
+Повна таблиця параметрів, наявні Secrets/Variables/Environments, результати локальної перевірки та обмеження: [manual-workflow.md](docs/architecture/manual-workflow.md).
+
 ### TRX та діагностика CI
 
 Сирий стандартний TRX є джерелом фактичних outcomes, тривалостей та лічильників. Команда наявного репортера `workflow-report RAW_PATH OUTPUT_PATH` формує summary й копії **стандартного TRX** для завантаження. З публікаційних копій вилучені Output/ErrorInfo, screenshots/attachments, значення аргументів, machine/user paths; ID, outcomes, timings та counters зберігаються. Службові назви варіантів нормалізовано. Це не приховує падіння тестів.
@@ -162,7 +172,7 @@ Raw console та failure snapshots залишаються у тимчасово�
 
 Workflow задає `REPORT_PROFILE=trx`: точний шаблон Framework Architect v1.1 із SUCCESS/WARNING/FAILED/CANCELLED, п’ятьма лічильниками, 10 сегментами, датою Europe/Kyiv та фактичними UI/API/E2E/Unit. Тестові помилки, build/runner/report/upload failure і cancellation не приховуються. Якщо adapter позначає NUnit Ignore/Explicit як NotExecuted, це явно пояснюється без вигаданого розподілу.
 
-Дві URL-кнопки в окремих рядках: **📥 Download Report** → реальний TRX artifact-url, **🔗 GitHub Actions** → run URL. Без артефакту — **Report unavailable**, без фальшивого download URL. Одне повідомлення після довіреного push/manual; PR і Dependabot не отримують секретів сповіщень. Відсутні Telegram secrets або помилка доставки позначають окрему помилку job.
+Дві URL-кнопки в окремих рядках: **📥 Download Report** → реальний TRX artifact-url, **🔗 GitHub Actions** → run URL. Без артефакту — **Report unavailable**, без фальшивого download URL. Одне повідомлення після довіреного push/manual; для manual — лише якщо `send_telegram=true`. Автоматичні запуски зберігають попередню політику незалежно від цього ручного прапорця. PR і Dependabot не отримують секретів сповіщень. Відсутні Telegram secrets або помилка доставки позначають окрему помилку job.
 
 Локальний перегляд без надсилання:
 

@@ -25,6 +25,10 @@ on:
         type: choice
         options: ['1', '2', '4']
         default: '1'
+      send_telegram:
+        description: 'Send report to Telegram'
+        type: boolean
+        default: true
       allow_operations:
         description: 'Allow logins and create/update/delete of owned test data on approved targets'
         type: boolean
@@ -159,6 +163,7 @@ jobs:
     # No PR code is executed with Telegram secrets. Protect CI/STAGE/PROD environments.
     if: >-
       always() && github.event_name != 'pull_request' &&
+      (github.event_name != 'workflow_dispatch' || inputs.send_telegram) &&
       github.ref_name == github.event.repository.default_branch && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
