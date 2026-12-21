@@ -1,5 +1,7 @@
 # Ручний запуск автотестів через GitHub Actions
 
+**Історичний опис попередньої форми. Актуальний workflow використовує лише готові [профілі запуску](run-profiles.md); незалежні target/suite/environment і operations checkbox прибрано.**
+
 Оновлення після зворотного зв’язку 2026-12-21: DemoQA не потребує allow_operations; workflow завантажує автономний index.html замість TRX artifact. Користувач погодив завантаження HTML із GitHub Actions та локальне відкриття у браузері. TRX зберігається джерелом фактичних результатів; зовнішня публікація не виконується.
 
 Оновлення 2026-12-21: додано target All/Premier/WordPress/DemoQA/Finmore і спільний локальний запуск. Актуальна матриця та перевірки: [full-suite-integration-plan.md](full-suite-integration-plan.md). Нижче збережено опис попереднього етапу send_telegram.

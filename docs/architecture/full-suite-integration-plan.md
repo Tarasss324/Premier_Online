@@ -120,3 +120,6 @@ Workflow завантажує html-report-<run>-<attempt>-<job>-<target>-<browse
 
 
 Оновлення після перевірки Finmore #20: повторне operations-підтвердження прибрано для вже погодженого локального демо Finmore; Premier/WordPress захист збережено. Виправлено відмову Uri.TryCreate при відсутньому Premier STAGE URL. Актуальні параметри та 148 preflight-перевірок: [configuration-check-2026-12-21.md](../verification/configuration-check-2026-12-21.md).
+
+
+Поточний контракт запуску замінено погодженими [готовими профілями](run-profiles.md): Unit default, WordPress/DemoQA/Finmore; Premier і загальний All не пропонуються до готовності. Старі target/suite/environment й allow-параметри прибрано з workflow/Invoke-Tests.ps1, тести збережені.

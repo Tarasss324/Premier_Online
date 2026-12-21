@@ -36,6 +36,9 @@ internal static class WebReport
             .Append(Field("Коміт", Regex.IsMatch(sha, @"\A[0-9a-fA-F]{7,64}\z") ? sha[..7] : Unavailable))
             .Append(Field("Початок", start?.ToString("dd.MM.yyyy, HH:mm:ss 'UTC'", System.Globalization.CultureInfo.InvariantCulture) ?? Unavailable))
             .Append(Field("Тривалість за TRX", Seconds(elapsed)));
+        if (env("TEST_PROFILE") is "Unit" or "CI-Smoke" or "WordPress-All" or "DemoQA-All" or
+            "Finmore-All" or "Finmore-Smoke" or "Finmore-UI" or "Finmore-E2E")
+            metadata.Append(Field("Профіль запуску", env("TEST_PROFILE")!));
         if (env("TEST_TARGET") is "All" or "Premier" or "WordPress" or "DemoQA" or "Finmore")
             metadata.Append(Field("Обрана система", env("TEST_TARGET")!));
         if (env("TEST_SUITE") is "All" or "Smoke" or "Regression" or "UI" or "API" or "E2E" or "Unit" or "Unit + guest Smoke")

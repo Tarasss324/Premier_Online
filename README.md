@@ -1,50 +1,22 @@
-# Premier Online UI tests
+# Multi-site automation tests
 
-Потрібні .NET SDK 10 та Chromium для Playwright.
+.NET 10, NUnit, Playwright; спільний запуск через готові профілі.
 
 ```sh
-dotnet restore
-dotnet build
+dotnet restore TestProject.csproj
+dotnet restore tools/TestReporting.Tests/TestReporting.Tests.csproj
+pwsh -NoProfile -File tools/ci/Invoke-Tests.ps1 -Profile Unit
+```
+
+Unit не потребує браузера або секретів сайтів. Для UI після build встановіть потрібний браузер:
+
+```sh
 pwsh bin/Debug/net10.0/playwright.ps1 install chromium
 ```
 
-Якщо PowerShell не встановлений, браузер можна встановити драйвером, який постачається з Playwright:
+Профілі: **Unit** (default), **WordPress-All**, **DemoQA-All**, **Finmore-All**, **Finmore-Smoke**, **Finmore-UI**, **Finmore-E2E**. Повний контракт, credentials та поточні обмеження: [run-profiles.md](docs/architecture/run-profiles.md).
 
-```sh
-bin/Debug/net10.0/.playwright/node/darwin-arm64/node bin/Debug/net10.0/.playwright/package/cli.js install chromium
-```
-
-Запуск на prod:
-
-```sh
-TEST_ENV=prod ALLOW_PRODUCTION_TESTS=true dotnet test
-```
-
-Щоб запустити лише UI-тести Premier Online, без WordPress API та DemoQA:
-
-```sh
-TEST_ENV=prod ALLOW_PRODUCTION_TESTS=true dotnet test \
-  --filter 'FullyQualifiedName~HomePageTests|FullyQualifiedName~HeaderTests|FullyQualifiedName~SignInTests|FullyQualifiedName~RegistrationTests'
-```
-
-Локатори шапки й форм використовують поточні ролі елементів та атрибути `name`.
-Ratings відкриває `/event-ratings`, а Help — чат підтримки; тест чекає відкриття
-віджета Freshchat. Після успішного входу також допускається вікно
-`Event Email Address Required`, якщо тестовий акаунт потребує доповнення профілю.
-
-Сценарій `RegistrationSucceedsWithValidData` має атрибут `Explicit`: prod відхиляє автоматичну реєстрацію через reCAPTCHA. Перевірки заповнення форми та різних паролів запускаються у звичайному прогоні. Для повної реєстрації потрібне середовище з тестовими ключами reCAPTCHA; після його налаштування цей сценарій можна запустити окремо через `--filter Name=RegistrationSucceedsWithValidData`.
-
-Адреса та облікові дані беруться з `.env.prod` у корені проєкту:
-
-```dotenv
-BASE_URL=https://www.premieronline.com
-TEST_USER_EMAIL=your-test-account@example.com
-TEST_USER_PASSWORD=your-test-password
-```
-
-Змінні процесу мають пріоритет над `.env.prod`. Без облікових даних пропускається лише тест успішного входу; також підтримується `testcredentials.json` з полями `email` та `password`. Обидва файли з секретами ігноруються Git.
-
-Для stage вкажіть його окремий хост у `Config/environments.json`, URL у `.env.stage` та запустіть `TEST_ENV=stage dotnet test`. Для local підтримуються localhost, 127.0.0.1 та ::1. Prod URL не можна використовувати під назвою stage або local.
+Premier-тести й захист host/environment збережені в коді. Premier STAGE/PROD та загальний All не пропонуються в готових профілях до готовності відповідних середовищ. Історичні результати Premier: [premier-current-env-2026-12-20.md](docs/verification/premier-current-env-2026-12-20.md).
 
 ## WordPress API tests
 
@@ -124,86 +96,32 @@ dotnet run --project tools/TestReporting/TestReporting.csproj -- generate --grou
 dotnet test tools/TestReporting.Tests/TestReporting.Tests.csproj
 ```
 
-### GitHub Actions і Telegram
+### GitHub Actions і готові профілі
 
-[Workflow](.github/workflows/tests.yml) оновлено для VSTest/TRX. Параметри й перевірку політики виконує [Invoke-Tests.ps1](tools/ci/Invoke-Tests.ps1). Секрети не передаються PR-коду.
+**Actions → Автотести → Run workflow → main → profile**. Виберіть готовий профіль, browser, workers і за потреби вимкніть `send_telegram`. Default — Unit. Окремих target/suite/environment та operations/production checkbox більше немає.
 
-- **PR:** build, конфігураційні Unit та локальні тести репортера; без звернення до Premier/WordPress і без Telegram.
-- **Push до main:** ті самі перевірки плюс гостьовий Finmore Smoke `AUTH-019`, без submit, входу чи секретів.
-- **Ручний запуск:** лише default branch; `target=All/Premier/WordPress/DemoQA/Finmore`, `environment=STAGE/PROD`, `browser=chromium/firefox/webkit`, `suite=All/Smoke/Regression/UI/API/E2E/Unit`, `workers=1/2/4`. Прапорець `send_telegram=true` увімкнений за замовчуванням; `false` вимикає лише Telegram для цього ручного запуску, залишаючи тести, summary та TRX-артефакти.
-- `target=All, suite=All` запускає основний проєкт без `--filter`; API не дублюється для кожного браузера. Існуючі Explicit-кейси автоматично не вмикаються. Тести репортера виконуються окремо та також включаються у фактичні підсумки як Unit.
-- Suite-фільтри використовують NUnit-категорії; browser та workers передаються runner як `Playwright.BrowserName` та `NUnit.NumberOfTestWorkers`. Finmore залишається NonParallelizable. Погоджені бізнес-очікування не змінені.
+Профілі визначено у [Config/run-profiles.json](Config/run-profiles.json), цільові URL й категорії — у [Config/sites.json](Config/sites.json). Малий job `prepare` без секретів визначає профіль і GitHub Environment, після чого `tests` виконує ранню перевірку тільки потрібних credentials, build/test/report. Unit використовує GitHub Environment CI, site-профілі — існуючий STAGE для scope секретів. Фактичні цілі: WordPress DEV, DemoQA/Finmore DEMO. Назва GitHub Environment не перенаправляє сайт.
 
-Для Premier і WordPress потрібен ручний `allow_operations=true`; погоджені демо DemoQA та Finmore не потребують цього прапорця: входи й операції лише з дозволеними власними тестовими даними. Для Premier на чинному production потрібні **обидва** `environment=PROD` та `allow_production=true`. Це ручний виняток за уточненням користувача; PR/push ніколи не вмикають production. Стандартна PROD-реєстрація залишається Explicit через CAPTCHA.
+PR виконує спільні Unit, push main — Unit + гостьовий AUTH-019. Автоматичні профілі не використовують site secrets. Reporter tests запускаються окремо один раз у кожному прогоні; вони включені у фактичний summary. WordPress/Unit не встановлюють браузер. Погоджені owned-data операції WordPress прив’язані до конкретного dev URL у профілі; повторного прапорця немає.
 
-STAGE не підміняється production. Для нього встановіть repository/environment variable `PREMIER_STAGE_URL` та додайте його реальний непродуктивний host у stage allowlist `Config/environments.json`. Наявний `.env.stage` із production URL не є готовим STAGE. Для API/E2E-only suite Premier URL не потрібен.
-
-У GitHub налаштуйте Environments `CI`, `STAGE`, `PROD`; для STAGE/PROD — дозволену default branch та потрібні approval rules. Ручний workflow має бути у default branch. Поточний тригер push налаштовано на `main`.
-
-Для відповідних ручних наборів використовуються Secrets:
-
-- `TEST_USER_EMAIL`, `TEST_USER_PASSWORD` — дозволений Premier-профіль;
-- `WP_USER`, `WP_APP_PASSWORD` — дозволений тестовий WordPress;
-- `FINMORE_USER_EMAIL`, `FINMORE_USER_PASSWORD` — дозволений публічний демопрофіль, доступний у кожному чистому контексті Finmore;
-- variable `FINMORE_ABSENT_EMAIL` — синтетична адреса, гарантовано відсутня у початковому demo fixture;
-- `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` — доставка після довіреного workflow.
-
-Відсутні обов’язкові дані live-suite зупиняють preflight, не створюють зелений порожній прогін. Назва environment у ручному запуску визначає Premier; WordPress і Finmore зберігають власні тестові цілі. Значення секретів не додавайте в YAML чи команди, що друкуються.
-
-### Ручний запуск із GitHub
-
-Для Finmore/DemoQA додатковий `allow_operations` не потрібен; для Premier/WordPress потрібен. Повна таблиця робочих конфігурацій і перевірені причини відмов: [configuration-check-2026-12-21.md](docs/verification/configuration-check-2026-12-21.md).
-
-Після публікації workflow у default branch: **GitHub → Actions → Автотести → Run workflow → main**. Виберіть target/suite/environment/browser, за потреби workers; прапорець **Send report to Telegram** початково увімкнений. Для live-сценаріїв підтвердьте наявні операційні дозволи, потім натисніть **Run workflow**.
-
-Для першої перевірки без live-запитів виберіть `suite=Unit`, `environment=STAGE`, `browser=chromium`, `workers=1`, `send_telegram=true`; `allow_operations=false` і `allow_production=false`. Цей Unit-набір не потребує Premier STAGE URL або облікових даних сайтів. Застосовуються чинні GitHub Environment approvals; для фактичного повідомлення потрібні наявні Telegram Secrets.
-
-За поточними defaults `suite=All`, `environment=STAGE`: такий live-набір потребує справжнього STAGE, підготовлених даних і явного `allow_operations=true`. Значення `Default` з ілюстрації не додавалося як вигадане середовище. Усі старі defaults залишені без змін.
-
-Повна таблиця параметрів, наявні Secrets/Variables/Environments, результати локальної перевірки та обмеження: [manual-workflow.md](docs/architecture/manual-workflow.md).
-
-### Каталог сайтів і рання діагностика
-
-Єдині suite/required keys/operations/browser та чинні фіксовані URL описані у [Config/sites.json](Config/sites.json). Його читають PowerShell runner і C# fixtures. Premier URL додатково проходить наявну environment/host policy; `environment=STAGE` не перемикає WordPress, DemoQA або Finmore на інший сайт. Новий сайт потребує запису в каталозі, справжніх PO/категорій і відповідної опції workflow, а не копії бізнес-тестів під іншим URL.
-
-Manual-only preflight `-ValidateOnly -CheckCredentials` перевіряє ключі вибраної системи до build/browser install. PR/push мають фіксовані безпечні профілі; встановлення браузера використовує результат цього самого run plan. Для збоїв зберігається окремий `diagnostics-…` artifact зі статусами етапів та безпечною класифікацією помилок. HTML показує selected target/suite і систему в кожному рядку. Raw console, screenshots і traces із потенційними credentials не публікуються автоматично.
-
-Результати поточного аудиту, підтверджені обмеження середовищ і пріоритети: [framework-audit-2026-12-21.md](docs/architecture/framework-audit-2026-12-21.md).
-
-### Вибір системи та повторний запуск
-
-`target` перетинається із `suite`. Несумісна комбінація відхиляється до виконання; наприклад WordPress + UI. `suite=Unit` ігнорує target і запускає спільні Unit без сайтів. Репортер перевіряється один раз у кожному прогоні.
-
-| target | Підтримувані suite, крім спільного Unit |
-|---|---|
-| All | All, Smoke, Regression, UI, API, E2E |
-| Premier | All, Smoke, Regression, UI |
-| WordPress | All, Regression, API |
-| DemoQA | All, Regression, UI |
-| Finmore | All, Smoke, Regression, UI, E2E |
-
-Локальний запуск використовує той самий контракт:
+Локально працює той самий resolver:
 
 ```powershell
-# Лише план: без build, виконання тестів і звернень до сайтів
-pwsh -NoProfile -File tools/ci/Invoke-Tests.ps1 -Target Finmore -Suite E2E -PlanOnly
-# Локальні Unit + reporter, окремий каталог результатів при кожному повторі
-pwsh -NoProfile -File tools/ci/Invoke-Tests.ps1 -Suite Unit
-# Лише погоджений тестовий WordPress; потрібні WP_USER / WP_APP_PASSWORD
-pwsh -NoProfile -File tools/ci/Invoke-Tests.ps1 -Target WordPress -Suite All -AllowOperations
+pwsh -NoProfile -File tools/ci/Invoke-Tests.ps1 -Profile Finmore-E2E -PlanOnly
+pwsh -NoProfile -File tools/ci/Invoke-Tests.ps1 -Profile Unit
+pwsh -NoProfile -File tools/ci/Invoke-Tests.ps1 -Profile DemoQA-All -Browser chromium
+pwsh -NoProfile -File tools/ci/Invoke-Tests.ps1 -Profile WordPress-All
 ```
 
-Після початкового restore скрипт локально збирає обидва проєкти; `-NoBuild` використовує готові збірки. Process env має пріоритет над `.env`; Premier також використовує `.env.stage`/`.env.prod`. Перевіряються лише ключі вибраних систем. Сирі результати залишаються локально в `results/local/<унікальний-run>/raw`, очищені TRX і summary — у сусідньому `report`. Локальний скрипт не надсилає Telegram. Повтор через **Run workflow** або **Re-run jobs** має окремі paths за run ID/attempt.
+Старі параметри `-Target/-Suite/-Environment/-AllowOperations/-AllowProduction` відхиляються, не перетворюються мовчки на інший запуск. Для використання готових збірок є `-NoBuild`. Кожен повтор має окремі каталоги `results/local/<run>-<profile>-<browser>/raw` і `report`; локальний runner не надсилає Telegram. Сирі logs/стан браузера автоматично не публікуються. Формат HTML і Telegram збережено; HTML додатково показує профіль.
 
-CRUD WordPress готує власний запис для кожного залежного сценарію, реєструє створені ID до assertions і очищає лише ці ID у TearDown. Помилка основного тесту зберігається при вторинній помилці очищення. UI використовує наявні окремі контексти; бізнес-очікування та Explicit не змінені.
-
-Результати локальної інтеграції та межі live-перевірки: [full-suite-integration-plan.md](docs/architecture/full-suite-integration-plan.md).
+Необхідні Secrets/Variables залежать від профілю: WordPress — WP_USER/WP_APP_PASSWORD; Finmore — FINMORE_USER_EMAIL/FINMORE_USER_PASSWORD та FINMORE_ABSENT_EMAIL для All/UI; DemoQA/Unit не потребують site credentials. Telegram використовує чинні TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID. Збережіть GitHub Environment approvals та права доступу. Фактична доступність сайтів/правильність credentials і продуктові assertions перевіряються окремо від коректності профілю.
 
 ### HTML-звіт та діагностика CI
 
 Сирий стандартний TRX є джерелом фактичних outcomes, тривалостей та лічильників. Команда наявного репортера `workflow-report RAW_PATH OUTPUT_PATH` формує summary та автономний **index.html** із результатів очищених стандартних TRX. З публікаційних копій вилучені Output/ErrorInfo, screenshots/attachments, значення аргументів, machine/user paths; ID, outcomes, timings та counters зберігаються. Службові назви варіантів нормалізовано. Це не приховує падіння тестів.
 
-Артефакт `html-report-<run>-<attempt>-<job>-<target>-<browser>` містить `index.html`. Завантажте ZIP у розділі Artifacts запуску, розпакуйте й відкрийте `index.html` у браузері. Усі стилі та скрипти вбудовані; сервер не потрібен. Окремий `summary-...` містить Markdown і `telegram-summary.json`. Зберігання — 14 днів у межах repository policy. Завантаження потребує відповідних прав GitHub; посилання перестає діяти після видалення/expiry. Після failure виконується `always()` upload; cancellation/втрата runner можуть не дати його завершити.
+Артефакт `html-report-<run>-<attempt>-<job>-<profile>-<browser>` містить `index.html`. Завантажте ZIP у розділі Artifacts запуску, розпакуйте й відкрийте `index.html` у браузері. Усі стилі та скрипти вбудовані; сервер не потрібен. Окремий `summary-...` містить Markdown і `telegram-summary.json`. Зберігання — 14 днів у межах repository policy. Завантаження потребує відповідних прав GitHub; посилання перестає діяти після видалення/expiry. Після failure виконується `always()` upload; cancellation/втрата runner можуть не дати його завершити.
 
 Raw console та failure snapshots залишаються у тимчасовому каталозі runner і не друкуються/не завантажуються: вони можуть містити введені значення. У цьому етапі нові traces чи screenshots не ввімкнено. Початковий exit code тестів зберігається; жодні репорти чи сповіщення не перетворюють failed job на success. Немає TRX або виконано 0 тестів — це помилка звіту, не успіх.
 

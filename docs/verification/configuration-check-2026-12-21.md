@@ -1,5 +1,7 @@
 # Перевірка ручних конфігурацій — 2026-12-21
 
+Історичні результати старого контракту. Актуальний runner/workflow використовує [готові профілі](../architecture/run-profiles.md); наведені нижче старі CLI-параметри більше не підтримуються.
+
 ## Підтверджені CI-результати
 
 - Finmore #20, run 50762441806, commit 6643a20: target Finmore, suite All, environment STAGE, INPUT_ALLOW_OPERATIONS=false. Validate inputs and target policy — failure; build/browser/tests — skipped. Причина з логів: вимога AllowOperations. Safe diagnostics upload — success; Telegram success означає успішне сповіщення, не успіх тестів. Перевірка credentials ще не виконувалася.

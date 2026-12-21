@@ -35,6 +35,35 @@ function Get-TestRunPlan {
     }
 }
 
+function Get-TestProfile {
+    param([string]$Profile = 'Unit')
+    $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+    $profiles = Get-Content -LiteralPath (Join-Path $root 'Config/run-profiles.json') -Raw | ConvertFrom-Json -AsHashtable
+    if ($Profile -notin @($profiles.Keys)) {
+        throw ('Unknown or unavailable run profile. Available: ' + ($profiles.Keys -join ', '))
+    }
+    $Profile = $profiles.Keys | Where-Object { $_ -eq $Profile } | Select-Object -First 1
+    $definition = $profiles[$Profile]
+    $plan = Get-TestRunPlan -Target $definition.Target -Suite $definition.Suite
+    if ($plan.NeedsPremier -or $definition.GitHubEnvironment -notin @('CI', 'STAGE')) {
+        throw 'This profile requires an unavailable or unapproved environment.'
+    }
+    if ($plan.NeedsOperations) {
+        $sites = Get-Content -LiteralPath (Join-Path $root 'Config/sites.json') -Raw | ConvertFrom-Json -AsHashtable
+        if ($plan.Target -ne 'WordPress' -or
+            -not $definition.ApprovedOperationsUrl -or
+            $definition.ApprovedOperationsUrl -cne $sites.WordPress.Url) {
+            throw 'The profile does not have approval for operations on this target URL.'
+        }
+    }
+    $plan | Add-Member -NotePropertyMembers @{
+        Profile = $Profile
+        GitHubEnvironment = $definition.GitHubEnvironment
+        TargetEnvironment = $definition.TargetEnvironment
+    }
+    return $plan
+}
+
 function Import-LocalTestSettings {
     param([string[]]$Keys, [string[]]$Files, [string]$AssemblyDirectory)
     if ($Keys.Count -eq 0) { return }
@@ -61,4 +90,4 @@ function Import-LocalTestSettings {
     }
 }
 
-Export-ModuleMember -Function Get-TestRunPlan, Import-LocalTestSettings
+Export-ModuleMember -Function Get-TestRunPlan, Get-TestProfile, Import-LocalTestSettings

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using TestProject.Config;
 
@@ -95,7 +96,7 @@ public sealed class RunPlanTests
     [TestCase("push", "TestCategory=Unit|CaseId=AUTH-019", true)]
     public async Task AutomaticProfilesIgnoreLiveCliOverridesAsync(string eventName, string filter, bool browser)
     {
-        var result = await RunAsync("& $env:QA_RUNNER -Target WordPress -Suite API -Environment PROD -PlanOnly; exit $LASTEXITCODE",
+        var result = await RunAsync("& $env:QA_RUNNER -Profile WordPress-All -Browser webkit -Workers 4 -PlanOnly; exit $LASTEXITCODE",
             RunnerEnvironment(eventName));
         Assert.That(result.Exit, Is.Zero, result.Error);
         using var json = JsonDocument.Parse(result.Output);
@@ -107,10 +108,10 @@ public sealed class RunPlanTests
     [Test]
     public async Task DemoQaManualPreflightMatchesReportedConfigurationAsync()
     {
-        var result = await RunAsync("& $env:QA_RUNNER -Target DemoQA -Suite All -Environment STAGE -Browser chromium -Workers 1 -ValidateOnly -CheckCredentials; exit $LASTEXITCODE",
+        var result = await RunAsync("& $env:QA_RUNNER -Profile DemoQA-All -Browser chromium -Workers 1 -ValidateOnly -CheckCredentials; exit $LASTEXITCODE",
             RunnerEnvironment("workflow_dispatch"));
         Assert.That(result.Exit, Is.Zero, result.Error);
-        Assert.That(result.Output, Does.Contain("Validated: target=DemoQA"));
+        Assert.That(result.Output, Does.Contain("Validated: profile=DemoQA-All target=DemoQA"));
     }
 
     [Test]
@@ -120,21 +121,20 @@ public sealed class RunPlanTests
         values["FINMORE_USER_EMAIL"] = "approved-profile@example.test";
         values["FINMORE_USER_PASSWORD"] = "synthetic-fixture-value";
         values["FINMORE_ABSENT_EMAIL"] = "absent@example.test";
-        var result = await RunAsync("& $env:QA_RUNNER -Target Finmore -Suite All -Environment STAGE -ValidateOnly -CheckCredentials; exit $LASTEXITCODE", values);
+        var result = await RunAsync("& $env:QA_RUNNER -Profile Finmore-All -ValidateOnly -CheckCredentials; exit $LASTEXITCODE", values);
         Assert.That(result.Exit, Is.Zero, result.Error);
-        Assert.That(result.Output, Does.Contain("Validated: target=Finmore"));
+        Assert.That(result.Output, Does.Contain("Validated: profile=Finmore-All target=Finmore"));
         Assert.That(result.Output, Does.Not.Contain("synthetic-fixture-value"));
     }
 
-    [Test]
-    public async Task MissingPremierStageUrlReportsConfigurationErrorInsteadOfUriOverloadFailureAsync()
+    [TestCase("All"), TestCase("Premier-STAGE"), TestCase("Premier-PROD"), TestCase("WordPress-UI"), TestCase("Invented")]
+    public async Task UnavailableProfilesFailBeforeExecutionAsync(string profile)
     {
-        var values = RunnerEnvironment("workflow_dispatch");
-        values["PREMIER_STAGE_URL"] = null; values["BASE_URL"] = null;
-        var result = await RunAsync("& $env:QA_RUNNER -Target Premier -Suite All -Environment STAGE -AllowOperations -ValidateOnly", values);
+        var values = RunnerEnvironment("workflow_dispatch"); values["QA_PROFILE"] = profile;
+        var result = await RunAsync("& $env:QA_RUNNER -Profile $env:QA_PROFILE -PlanOnly", values);
         Assert.That(result.Exit, Is.Not.Zero);
-        Assert.That(result.Error, Does.Contain("Premier STAGE requires PREMIER_STAGE_URL"));
-        Assert.That(result.Error, Does.Not.Contain("Cannot convert argument"));
+        Assert.That(result.Output, Is.Empty);
+        Assert.That(result.Error, Does.Contain("Unknown or unavailable run profile"));
     }
 
     [Test]
@@ -142,16 +142,88 @@ public sealed class RunPlanTests
     {
         var values = RunnerEnvironment("workflow_dispatch");
         values["WP_USER"] = null; values["WP_APP_PASSWORD"] = null;
-        var result = await RunAsync("& $env:QA_RUNNER -Target WordPress -Suite All -AllowOperations -ValidateOnly -CheckCredentials", values);
+        var result = await RunAsync("& $env:QA_RUNNER -Profile WordPress-All -ValidateOnly -CheckCredentials", values);
         Assert.That(result.Exit, Is.Not.Zero);
         Assert.That(result.Error, Does.Contain("Missing selected-suite settings: WP_USER, WP_APP_PASSWORD"));
+    }
+
+    [TestCase("Unit", "All", "Unit", "TestCategory=Unit", false, "")]
+    [TestCase("WordPress-All", "WordPress", "All", "TestCategory=WordPress", false, "WP_USER,WP_APP_PASSWORD")]
+    [TestCase("DemoQA-All", "DemoQA", "All", "TestCategory=DemoQA", true, "")]
+    [TestCase("Finmore-All", "Finmore", "All", "TestCategory=Finmore", true, "FINMORE_USER_EMAIL,FINMORE_USER_PASSWORD,FINMORE_ABSENT_EMAIL")]
+    [TestCase("Finmore-Smoke", "Finmore", "Smoke", "TestCategory=Finmore&TestCategory=Smoke", true, "FINMORE_USER_EMAIL,FINMORE_USER_PASSWORD")]
+    [TestCase("Finmore-UI", "Finmore", "UI", "TestCategory=Finmore&TestCategory=UI", true, "FINMORE_USER_EMAIL,FINMORE_USER_PASSWORD,FINMORE_ABSENT_EMAIL")]
+    [TestCase("Finmore-E2E", "Finmore", "E2E", "TestCategory=Finmore&TestCategory=E2E", true, "FINMORE_USER_EMAIL,FINMORE_USER_PASSWORD")]
+    public async Task ReadyProfileResolvesExactScopeAndOnlyItsCredentialsAsync(string profile, string target,
+        string suite, string filter, bool browser, string keys)
+    {
+        var result = await RunAsync("Get-TestProfile -Profile $env:QA_PROFILE | ConvertTo-Json -Depth 4 -Compress", new() { ["QA_PROFILE"] = profile });
+        Assert.That(result.Exit, Is.Zero, result.Error);
+        using var json = JsonDocument.Parse(result.Output);
+        var plan = json.RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(plan.GetProperty("Profile").GetString(), Is.EqualTo(profile));
+            Assert.That(plan.GetProperty("Target").GetString(), Is.EqualTo(target));
+            Assert.That(plan.GetProperty("Suite").GetString(), Is.EqualTo(suite));
+            Assert.That(plan.GetProperty("Filter").GetString(), Is.EqualTo(filter));
+            Assert.That(plan.GetProperty("NeedsBrowser").GetBoolean(), Is.EqualTo(browser));
+            Assert.That(plan.GetProperty("NeedsPremier").GetBoolean(), Is.False);
+            Assert.That(plan.GetProperty("GitHubEnvironment").GetString(), Is.EqualTo(profile == "Unit" ? "CI" : "STAGE"));
+            Assert.That(plan.GetProperty("RequiredSettings").EnumerateArray().Select(x => x.GetString()),
+                Is.EqualTo(keys.Length == 0 ? [] : keys.Split(',')));
+        });
+    }
+
+    [Test]
+    public void WorkflowOffersExactlyTheProfilesFromTheCatalog()
+    {
+        var root = TestConfig.FindProjectDirectory()!;
+        using var catalog = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "Config", "run-profiles.json")));
+        var workflow = File.ReadAllText(Path.Combine(root, ".github", "workflows", "tests.yml"));
+        var input = workflow[..workflow.IndexOf("permissions:", StringComparison.Ordinal)];
+        var options = Regex.Match(input, @"(?s)profile:\s*\n.*?options:\s*\[([^\]]+)\]");
+        Assert.That(options.Success, Is.True);
+        Assert.That(options.Groups[1].Value.Split(',').Select(x => x.Trim()),
+            Is.EqualTo(catalog.RootElement.EnumerateObject().Select(x => x.Name)));
+        Assert.That(Regex.IsMatch(input, @"^      (target|suite|environment|allow_operations|allow_production):", RegexOptions.Multiline), Is.False);
+    }
+
+    [Test]
+    public async Task LegacyRunnerParametersCannotSilentlyFallBackToUnitAsync()
+    {
+        var result = await RunAsync("& $env:QA_RUNNER -Target WordPress -PlanOnly", RunnerEnvironment("workflow_dispatch"));
+        Assert.That(result.Exit, Is.Not.Zero);
+        Assert.That(result.Output, Is.Empty);
+        Assert.That(result.Error, Does.Contain("Target"));
+    }
+
+    [TestCase("WordPress-All", 200, true)]
+    [TestCase("WordPress-All", 503, false)]
+    [TestCase("Unit", 0, true)]
+    public async Task ConnectivityPreflightIsPublicAndSkipsUnitAsync(string profile, int status, bool succeeds)
+    {
+        var values = RunnerEnvironment("workflow_dispatch");
+        values["QA_PROFILE"] = profile; values["QA_STATUS"] = status.ToString();
+        var result = await RunAsync("""
+            function global:Invoke-WebRequest {
+                [CmdletBinding()] param([string]$Uri, [string]$Method, [int]$TimeoutSec, [int]$MaximumRedirection, [switch]$SkipHttpErrorCheck)
+                if ($env:QA_PROFILE -eq 'Unit') { throw 'Unit must not make HTTP requests.' }
+                if ($Method -ne 'Get' -or $MaximumRedirection -ne 0 -or $Uri -ne 'https://dev.emeli.in.ua/wp-json/wp/v2/') { throw 'Unexpected HTTP request.' }
+                @{StatusCode=[int]$env:QA_STATUS}
+            }
+            & $env:QA_RUNNER -Profile $env:QA_PROFILE -ValidateOnly -CheckConnectivity
+            exit $LASTEXITCODE
+            """, values);
+        Assert.That(result.Exit == 0, Is.EqualTo(succeeds), result.Error);
+        if (!succeeds) Assert.That(result.Error, Does.Contain("Connectivity failed for profile=WordPress-All"));
     }
 
     private static Dictionary<string, string?> RunnerEnvironment(string eventName) => new()
     {
         ["QA_RUNNER"] = Path.Combine(TestConfig.FindProjectDirectory()!, "tools", "ci", "Invoke-Tests.ps1"),
         ["GITHUB_EVENT_NAME"] = eventName, ["GITHUB_REF_NAME"] = "main", ["DEFAULT_BRANCH"] = "main",
-        ["GITHUB_OUTPUT"] = null, ["INPUT_ALLOW_OPERATIONS"] = "false", ["INPUT_ALLOW_PRODUCTION"] = "false"
+        ["GITHUB_OUTPUT"] = null, ["INPUT_PROFILE"] = null, ["INPUT_BROWSER"] = "chromium", ["INPUT_WORKERS"] = "1"
     };
 
     private static Task<(int Exit, string Output, string Error)> PlanAsync(string target, string suite) =>

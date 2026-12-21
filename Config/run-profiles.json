@@ -1,0 +1,45 @@
+{
+  "Unit": {
+    "Target": "All",
+    "Suite": "Unit",
+    "GitHubEnvironment": "CI",
+    "TargetEnvironment": "LOCAL"
+  },
+  "WordPress-All": {
+    "Target": "WordPress",
+    "Suite": "All",
+    "GitHubEnvironment": "STAGE",
+    "TargetEnvironment": "DEV",
+    "ApprovedOperationsUrl": "https://dev.emeli.in.ua/wp-json/wp/v2/"
+  },
+  "DemoQA-All": {
+    "Target": "DemoQA",
+    "Suite": "All",
+    "GitHubEnvironment": "STAGE",
+    "TargetEnvironment": "DEMO"
+  },
+  "Finmore-All": {
+    "Target": "Finmore",
+    "Suite": "All",
+    "GitHubEnvironment": "STAGE",
+    "TargetEnvironment": "DEMO"
+  },
+  "Finmore-Smoke": {
+    "Target": "Finmore",
+    "Suite": "Smoke",
+    "GitHubEnvironment": "STAGE",
+    "TargetEnvironment": "DEMO"
+  },
+  "Finmore-UI": {
+    "Target": "Finmore",
+    "Suite": "UI",
+    "GitHubEnvironment": "STAGE",
+    "TargetEnvironment": "DEMO"
+  },
+  "Finmore-E2E": {
+    "Target": "Finmore",
+    "Suite": "E2E",
+    "GitHubEnvironment": "STAGE",
+    "TargetEnvironment": "DEMO"
+  }
+}
