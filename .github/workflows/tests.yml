@@ -94,7 +94,7 @@ jobs:
           printf 'PUBLIC_RESULTS=%s\n' "$RUNNER_TEMP/report-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB-$TEST_PROFILE-$PLAYWRIGHT_BROWSER" >> "$GITHUB_ENV"
       - name: Validate profile credentials and connectivity before setup
         id: credentials
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+        if: github.event_name == 'workflow_dispatch' && inputs.profile != 'Unit' && github.ref_name == github.event.repository.default_branch
         shell: pwsh
         env:
           PREFLIGHT_STATUS_PATH: ${{ env.RAW_RESULTS }}/preflight.json
@@ -123,14 +123,17 @@ jobs:
         if: needs.prepare.outputs.needs_browser == 'true'
         shell: pwsh
         run: '& ./bin/Debug/net10.0/playwright.ps1 install --with-deps $env:INPUT_BROWSER'
-      - name: PR unit tests / main safe smoke (no secrets)
+      - name: Unit (PR or manual) / main safe smoke (no secrets)
         id: safe
-        if: github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch' || inputs.profile == 'Unit'
         shell: bash
-        run: scripts/quality-gate.sh --mode STANDARD --phase test --allow-tests --output "$RUNNER_TEMP/quality-gate"
+        run: >-
+          scripts/quality-gate.sh --mode STANDARD --phase test --allow-tests
+          --profile Unit --browser "$INPUT_BROWSER" --workers "$INPUT_WORKERS"
+          --output "$RUNNER_TEMP/quality-gate"
       - name: Selected manual suite, including Finmore
         id: live
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+        if: github.event_name == 'workflow_dispatch' && inputs.profile != 'Unit' && github.ref_name == github.event.repository.default_branch
         shell: bash
         env:
           WP_USER: ${{ inputs.profile == 'WordPress-All' && secrets.WP_USER || '' }}

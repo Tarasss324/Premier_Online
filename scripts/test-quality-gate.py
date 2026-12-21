@@ -167,6 +167,28 @@ class GateContract(unittest.TestCase):
                 self.assertEqual(report['profile'], 'CI-Smoke' if event == 'push' else 'Unit')
                 self.assertFalse(any(c[0] == 'run' for c in calls))
 
+    def test_manual_unit_feature_branch_executes_only_local_tests(self):
+        result, report, calls = self.run_gate(['--phase', 'test', '--allow-tests', '--profile', 'Unit'],
+            {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF_NAME': 'feature/unit-validation',
+             'DEFAULT_BRANCH': 'main', 'INPUT_PROFILE': 'Unit'})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(report['profile'], 'Unit')
+        suite = next(c for c in calls if c[0] == 'test')
+        self.assertEqual(suite[suite.index('--filter') + 1], 'TestCategory=Unit')
+        self.assertEqual(len([c for c in calls if c[0] == 'test']), 2)
+        self.assertFalse(any(c[0] == 'run' for c in calls))
+
+    def test_manual_site_profiles_remain_blocked_on_feature_branches(self):
+        for profile in ('WordPress-All', 'DemoQA-All', 'Finmore-All', 'Finmore-Smoke', 'Finmore-UI', 'Finmore-E2E'):
+            with self.subTest(profile=profile):
+                result, report, calls = self.run_gate(
+                    ['--phase', 'test', '--allow-tests', '--allow-operations', '--profile', profile],
+                    {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF_NAME': 'feature/unit-validation',
+                     'DEFAULT_BRANCH': 'main', 'INPUT_PROFILE': profile})
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(report['status'], 'BLOCKED')
+                self.assertEqual(calls, [])
+
     def test_invalid_trx_never_passes_even_if_reporter_passes(self):
         for behavior in ('zero', 'skipped', 'missing', 'malformed', 'inconsistent', 'unknown', 'dtd'):
             with self.subTest(behavior=behavior):

@@ -163,3 +163,5 @@ python3 scripts/test-quality-gate.py
 Потрібні Bash, PowerShell 7, .NET 10 і Git. За замовчуванням Unit; без --allow-tests виконання тестів BLOCKED. Зовнішні профілі потребують погодженого запуску, WordPress/Finmore також --allow-operations. Поточний workflow використовує gate для build/test, зберігаючи profile/browser/workers, preflight, HTML/summary і Telegram. Reporter tests виконуються gate один раз; legacy runner лишається доступним.
 
 [Контракт gate](docs/architecture/quality-gate.md): JSON/summary і окремі локальні logs/TRX, статуси Q1–Q7, exit codes та часткові phases. Автоматизований Passing не означає погодження ручного coverage/stability/review. [Benchmark-план](docs/architecture/ai-infrastructure-benchmark.md) ще не є виміряною економією.
+
+Ручний `Unit` дозволено також із feature-гілок для перевірки інфраструктури до злиття: site secrets не передаються, Telegram поза default branch не запускається незалежно від `send_telegram`. Для живих site-профілів збережено вимогу default branch.
