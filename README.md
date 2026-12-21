@@ -134,7 +134,7 @@ dotnet test tools/TestReporting.Tests/TestReporting.Tests.csproj
 - `target=All, suite=All` запускає основний проєкт без `--filter`; API не дублюється для кожного браузера. Існуючі Explicit-кейси автоматично не вмикаються. Тести репортера виконуються окремо та також включаються у фактичні підсумки як Unit.
 - Suite-фільтри використовують NUnit-категорії; browser та workers передаються runner як `Playwright.BrowserName` та `NUnit.NumberOfTestWorkers`. Finmore залишається NonParallelizable. Погоджені бізнес-очікування не змінені.
 
-Для live-наборів потрібен ручний `allow_operations=true`: входи й операції лише з дозволеними власними тестовими даними. Для Premier на чинному production потрібні **обидва** `environment=PROD` та `allow_production=true`. Це ручний виняток за уточненням користувача; PR/push ніколи не вмикають production. Стандартна PROD-реєстрація залишається Explicit через CAPTCHA.
+Для Premier, WordPress і Finmore потрібен ручний `allow_operations=true`; DemoQA з синтетичними формами не потребує цього прапорця: входи й операції лише з дозволеними власними тестовими даними. Для Premier на чинному production потрібні **обидва** `environment=PROD` та `allow_production=true`. Це ручний виняток за уточненням користувача; PR/push ніколи не вмикають production. Стандартна PROD-реєстрація залишається Explicit через CAPTCHA.
 
 STAGE не підміняється production. Для нього встановіть repository/environment variable `PREMIER_STAGE_URL` та додайте його реальний непродуктивний host у stage allowlist `Config/environments.json`. Наявний `.env.stage` із production URL не є готовим STAGE. Для API/E2E-only suite Premier URL не потрібен.
 
@@ -189,11 +189,11 @@ CRUD WordPress готує власний запис для кожного зал
 
 Результати локальної інтеграції та межі live-перевірки: [full-suite-integration-plan.md](docs/architecture/full-suite-integration-plan.md).
 
-### TRX та діагностика CI
+### HTML-звіт та діагностика CI
 
-Сирий стандартний TRX є джерелом фактичних outcomes, тривалостей та лічильників. Команда наявного репортера `workflow-report RAW_PATH OUTPUT_PATH` формує summary й копії **стандартного TRX** для завантаження. З публікаційних копій вилучені Output/ErrorInfo, screenshots/attachments, значення аргументів, machine/user paths; ID, outcomes, timings та counters зберігаються. Службові назви варіантів нормалізовано. Це не приховує падіння тестів.
+Сирий стандартний TRX є джерелом фактичних outcomes, тривалостей та лічильників. Команда наявного репортера `workflow-report RAW_PATH OUTPUT_PATH` формує summary та автономний **index.html** із результатів очищених стандартних TRX. З публікаційних копій вилучені Output/ErrorInfo, screenshots/attachments, значення аргументів, machine/user paths; ID, outcomes, timings та counters зберігаються. Службові назви варіантів нормалізовано. Це не приховує падіння тестів.
 
-Артефакт `trx-<run>-<attempt>-<job>-<browser>` містить відредаговані TRX. Окремий `summary-...` містить Markdown і `telegram-summary.json`. Зберігання — 14 днів у межах repository policy. Завантаження потребує відповідних прав GitHub; посилання перестає діяти після видалення/expiry. Після failure виконується `always()` upload; cancellation/втрата runner можуть не дати його завершити.
+Артефакт `html-report-<run>-<attempt>-<job>-<target>-<browser>` містить `index.html`. Завантажте ZIP у розділі Artifacts запуску, розпакуйте й відкрийте `index.html` у браузері. Усі стилі та скрипти вбудовані; сервер не потрібен. Окремий `summary-...` містить Markdown і `telegram-summary.json`. Зберігання — 14 днів у межах repository policy. Завантаження потребує відповідних прав GitHub; посилання перестає діяти після видалення/expiry. Після failure виконується `always()` upload; cancellation/втрата runner можуть не дати його завершити.
 
 Raw console та failure snapshots залишаються у тимчасовому каталозі runner і не друкуються/не завантажуються: вони можуть містити введені значення. У цьому етапі нові traces чи screenshots не ввімкнено. Початковий exit code тестів зберігається; жодні репорти чи сповіщення не перетворюють failed job на success. Немає TRX або виконано 0 тестів — це помилка звіту, не успіх.
 
@@ -201,7 +201,7 @@ Raw console та failure snapshots залишаються у тимчасово�
 
 Workflow задає `REPORT_PROFILE=trx`: точний шаблон Framework Architect v1.1 із SUCCESS/WARNING/FAILED/CANCELLED, п’ятьма лічильниками, 10 сегментами, датою Europe/Kyiv та фактичними UI/API/E2E/Unit. Тестові помилки, build/runner/report/upload failure і cancellation не приховуються. Якщо adapter позначає NUnit Ignore/Explicit як NotExecuted, це явно пояснюється без вигаданого розподілу.
 
-Дві URL-кнопки в окремих рядках: **📥 Download Report** → реальний TRX artifact-url, **🔗 GitHub Actions** → run URL. Без артефакту — **Report unavailable**, без фальшивого download URL. Одне повідомлення після довіреного push/manual; для manual — лише якщо `send_telegram=true`. Автоматичні запуски зберігають попередню політику незалежно від цього ручного прапорця. PR і Dependabot не отримують секретів сповіщень. Відсутні Telegram secrets або помилка доставки позначають окрему помилку job.
+Дві URL-кнопки в окремих рядках: **📥 Download Report** → реальний HTML artifact-url, **🔗 GitHub Actions** → run URL. Без артефакту — **Report unavailable**, без фальшивого download URL. Одне повідомлення після довіреного push/manual; для manual — лише якщо `send_telegram=true`. Автоматичні запуски зберігають попередню політику незалежно від цього ручного прапорця. PR і Dependabot не отримують секретів сповіщень. Відсутні Telegram secrets або помилка доставки позначають окрему помилку job.
 
 Локальний перегляд без надсилання:
 
@@ -214,6 +214,6 @@ REPORT_PROFILE=trx TELEGRAM_SUMMARY_PATH=path/to/telegram-summary.json \
 
 ### Наявний HTML/Pages — необов’язкова локальна можливість
 
-Попередні `generate`, `publish` та legacy Telegram formatter збережено для сумісності; локальна генерація HTML з попереднього розділу працює як раніше. Новий workflow не генерує HTML і не виконує Pages publication; `PUBLISH_TEST_REPORTS` більше не вмикає автоматичну публікацію в ньому. Новий HTML-сервер не додавався. Виклик `publish` потребує окремого дозволу й налаштування TEST_REPORTS_REPOSITORY/TEST_REPORTS_PAGES_TOKEN, як і раніше.
+Попередні `generate`, `publish` та legacy Telegram formatter збережено для сумісності; локальна генерація HTML з попереднього розділу працює як раніше. Workflow генерує автономний HTML для завантаження та не виконує Pages publication; `PUBLISH_TEST_REPORTS` більше не вмикає автоматичну публікацію в ньому. Новий HTML-сервер не додавався. Виклик `publish` потребує окремого дозволу й налаштування TEST_REPORTS_REPOSITORY/TEST_REPORTS_PAGES_TOKEN, як і раніше.
 
 Докази локальної перевірки та відомі обмеження: [workflow-update.md](docs/architecture/workflow-update.md).

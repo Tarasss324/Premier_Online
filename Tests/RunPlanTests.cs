@@ -51,6 +51,19 @@ public sealed class RunPlanTests
             Is.EqualTo(keys.Length == 0 ? [] : keys.Split(',')));
     }
 
+    [TestCase("DemoQA", false)]
+    [TestCase("WordPress", true)]
+    [TestCase("Finmore", true)]
+    [TestCase("Premier", true)]
+    [TestCase("All", true)]
+    public async Task OperationsConfirmationIsRequiredOnlyForSelectedPersistentSystemsAsync(string target, bool required)
+    {
+        var result = await PlanAsync(target, "All");
+        Assert.That(result.Exit, Is.Zero, result.Error);
+        using var json = JsonDocument.Parse(result.Output);
+        Assert.That(json.RootElement.GetProperty("NeedsOperations").GetBoolean(), Is.EqualTo(required));
+    }
+
     [Test]
     public async Task LocalEnvironmentParserRespectsQuotesAndProcessPrecedenceAsync()
     {

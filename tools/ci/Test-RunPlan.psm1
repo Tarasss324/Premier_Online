@@ -33,7 +33,7 @@ function Get-TestRunPlan {
         Filter = $parts -join '&'; RequiredSettings = @($required)
         NeedsPremier = 'Premier' -in $selected
         NeedsBrowser = @($selected | Where-Object { $_ -ne 'WordPress' }).Count -gt 0
-        NeedsOperations = $selected.Count -gt 0
+        NeedsOperations = @($selected | Where-Object { $_ -ne 'DemoQA' }).Count -gt 0
         TargetIgnored = $Suite -eq 'Unit'
     }
 }

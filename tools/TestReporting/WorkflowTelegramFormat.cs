@@ -37,7 +37,7 @@ internal static class WorkflowTelegramFormat
         var stats = run?.Statistics;
         var valid = stats is { IsValid: true };
         var job = env("TEST_JOB_RESULT");
-        var artifact = ReportLinks.Https(env("TRX_ARTIFACT_URL"));
+        var artifact = ReportLinks.Https(env("REPORT_ARTIFACT_URL")) ?? ReportLinks.Https(env("TRX_ARTIFACT_URL"));
         var status = job == "cancelled" ? "⚪ CANCELLED" :
             job == "failure" || env("REPORT_DOWNLOAD_RESULT") == "failure" || valid && stats!.Failed + stats.Broken > 0 ? "🔴 FAILED" :
             !valid || run!.Incomplete || artifact is null || stats!.Total == 0 || stats.Skipped + stats.NotExecuted + stats.Other > 0 ? "🟡 WARNING" : "🟢 SUCCESS";

@@ -16,6 +16,7 @@ internal static class WorkflowReport
         Directory.CreateDirectory(destination);
         var tests = new List<TestResult>();
         var runs = new List<TrxRun>();
+        var htmlTests = new List<TestResult>();
         var issues = new List<string>();
         foreach (var group in new[] { "suite", "reporter" })
         {
@@ -36,7 +37,10 @@ internal static class WorkflowReport
                     issues.Add(group + ": run interrupted.");
                 if (outcome == "failure" && !run.Tests.Any(t => t.State is TestStatus.Failed or TestStatus.Broken))
                     issues.Add(group + ": command failed without a failed test row.");
-                Export(path, Path.Combine(destination, "trx", group, group + ".trx"));
+                var safePath = Path.Combine(destination, "trx", group, group + ".trx");
+                Export(path, safePath);
+                using var safeStream = File.OpenRead(safePath);
+                htmlTests.AddRange(TrxReport.Parse(safeStream, group).Tests);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException)
             {
@@ -50,6 +54,8 @@ internal static class WorkflowReport
         var start = starts.Length > 0 ? starts.Min() : RunNotification.Timestamp(env("TEST_RUN_STARTED_AT"));
         double? duration = starts.Length == runs.Count && finishes.Length == runs.Count && starts.Length > 0 && finishes.Max() >= starts.Min()
             ? (finishes.Max() - starts.Min()).TotalSeconds : null;
+        File.WriteAllText(Path.Combine(destination, "index.html"),
+            WebReport.Render(htmlTests.ToArray(), totals, issues, start, duration, env, ci: true));
         var observedTypes = tests.Select(TypeOf).ToHashSet();
         var types = new[] { "UI", "API", "E2E", "Unit" }.Where(observedTypes.Contains).ToArray();
         var notification = new RunNotification(RunStatistics.From(totals), issues.Count > 0, start, duration,

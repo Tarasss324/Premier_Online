@@ -106,3 +106,14 @@
 ### Залишкова верифікація
 
 Новий workflow ще не опубліковано; GitHub manual run, реальна доставка Telegram, наявність актуальних CI credentials та два повні live-повтори не перевірялися. Зміни WordPress lifecycle/автоматичного обліку створених ID перевірені build і Unit registry, але не запитами до зовнішнього API. Після публікації потрібні окремий manual Unit, потім дозволені site-прогони/All з фактичними credentials. Відомі продуктові дефекти й заблоковані AUTH-сценарії з розділу вище залишаються відкритими.
+
+
+## Виправлення DemoQA та повернення HTML (2026-12-21)
+
+Користувач надав failed preflight для DemoQA/All/STAGE/chromium/workers=1 з обома allow-прапорцями false. Причина — NeedsOperations помилково застосовував загальне підтвердження до кожної системи. DemoQA працює з погодженими синтетичними формами й тепер не потребує allow_operations. Для Premier, WordPress, Finmore та вибору All цей прапорець збережено; production opt-in не змінено. Точна конфігурація зі скриншота відтворена локально як workflow_dispatch і пройшла ValidateOnly.
+
+За прямою вимогою користувача повернуто HTML; додатково погоджено варіант «Завантажити HTML з GitHub Actions і відкрити у браузері». Ця вказівка замінює попередню межу TRX-only. Наявний WebReport/template повторно використано без пакетів і зовнішніх серверів. WorkflowReport читає очищені стандартні TRX для HTML, зберігає фактичні outcomes/timings і формує автономний index.html. Сирі Output/ErrorInfo, аргументи тестових даних та attachments до HTML не потрапляють; повні приватні повідомлення помилок не публікуються.
+
+Workflow завантажує html-report-<run>-<attempt>-<job>-<target>-<browser> з index.html замість TRX artifact. Summary залишається окремим; внутрішній TRX залишається джерелом результатів. Download Report у Telegram використовує REPORT_ARTIFACT_URL цього HTML artifact; старий TRX_ARTIFACT_URL підтримано для сумісності локальних клієнтів. Структура повідомлення не змінена. Публікація Pages не налаштовувалася: завантажити ZIP → розпакувати → відкрити index.html у браузері.
+
+Перевірка: build обох проєктів успішний; 54 основні Unit та 74 reporter тести Passed. Наскрізний локальний запуск через Invoke-Tests.ps1 з suite=Unit: **128 Passed**, Incomplete=False; це Unit, не live DemoQA. Готовий HTML: `results/local/20261221-094551-4d4a71e9-DemoQA-chromium/report/index.html`. Actionlint і diff --check пройшли. Зовнішні сайт-тести, новий GitHub workflow та реальне Telegram-повідомлення в цьому виправленні не запускалися. Commit/push потребують наступної явної команди.

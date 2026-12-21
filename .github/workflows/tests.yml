@@ -36,7 +36,7 @@ on:
         type: boolean
         default: true
       allow_operations:
-        description: 'Allow logins and create/update/delete of owned test data on approved targets'
+        description: 'Required for Premier / WordPress / Finmore operations (not DemoQA)'
         type: boolean
         default: false
       allow_production:
@@ -58,7 +58,7 @@ jobs:
     environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'CI' }}
     outputs:
       summary_id: ${{ steps.summary.outputs.artifact-id }}
-      trx_url: ${{ steps.trx.outputs.artifact-url }}
+      report_url: ${{ steps.html_report.outputs.artifact-url }}
       started_at: ${{ steps.started.outputs.at }}
     env:
       INPUT_TARGET: ${{ inputs.target || 'All' }}
@@ -132,7 +132,7 @@ jobs:
           $code = $LASTEXITCODE
           Write-Output "Reporter tests completed with exit code $code."
           exit $code
-      - name: Summarize actual TRX and export safe standard TRX
+      - name: Summarize actual results and generate safe HTML report
         id: report
         if: ${{ always() && steps.build.outcome == 'success' }}
         timeout-minutes: 2
@@ -142,14 +142,14 @@ jobs:
           TEST_RUN_STARTED_AT: ${{ steps.started.outputs.at }}
         shell: pwsh
         run: dotnet run --no-build --project tools/TestReporting/TestReporting.csproj -- workflow-report "$env:RAW_RESULTS" "$env:PUBLIC_RESULTS"
-      - name: Upload TRX (no raw console, form values or auth state)
-        id: trx
+      - name: Upload HTML report (download and open index.html in browser)
+        id: html_report
         if: ${{ always() && steps.paths.outcome == 'success' }}
         timeout-minutes: 2
         uses: actions/upload-artifact@v4
         with:
-          name: trx-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ inputs.target || 'All' }}-${{ inputs.browser || 'chromium' }}
-          path: ${{ env.PUBLIC_RESULTS }}/trx/**/*.trx
+          name: html-report-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ inputs.target || 'All' }}-${{ inputs.browser || 'chromium' }}
+          path: ${{ env.PUBLIC_RESULTS }}/index.html
           if-no-files-found: error
           retention-days: 14
       - name: Upload summary
@@ -201,7 +201,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_SUMMARY_PATH: ${{ runner.temp }}/telegram-summary/telegram-summary.json
-          TRX_ARTIFACT_URL: ${{ needs.tests.outputs.trx_url }}
+          REPORT_ARTIFACT_URL: ${{ needs.tests.outputs.report_url }}
           TEST_JOB_RESULT: ${{ needs.tests.result }}
           REPORT_DOWNLOAD_RESULT: ${{ steps.download.outcome }}
           TEST_RUN_STARTED_AT: ${{ needs.tests.outputs.started_at }}

@@ -54,7 +54,7 @@ public sealed class WorkflowReportingTests
     }
 
     [Test]
-    public void WorkflowSummaryIncludesFinmoreE2eAndReporterWithoutHtml()
+    public void WorkflowSummaryIncludesFinmoreE2eAndReporterWithStandaloneHtml()
     {
         WriteGroup("suite", Fixture("Passed", "TestProject.Tests.Finmore.FinmoreAuthenticationTests"));
         WriteGroup("reporter", Fixture("Passed", "TestReporting.Tests.WorkflowTests"));
@@ -64,8 +64,22 @@ public sealed class WorkflowReportingTests
         Assert.That(summary.Statistics.Total, Is.EqualTo(2));
         Assert.That(summary.TestTypes, Is.EqualTo(new[] { "E2E", "Unit" }));
         Assert.That(summary.Browser, Is.EqualTo("chromium"));
-        Assert.That(File.Exists(Path.Combine(output, "index.html")), Is.False);
+        Assert.That(File.Exists(Path.Combine(output, "index.html")), Is.True);
         Assert.That(Directory.GetFiles(Path.Combine(output, "trx"), "*.trx", SearchOption.AllDirectories).Length, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void WorkflowHtmlContainsResultsWithoutRawPrivatePayloads()
+    {
+        WriteGroup("suite", Fixture("Failed", "Example.Tests.Case(\"PRIVATE-VALUE\")"));
+        WriteGroup("reporter", Fixture("Passed", "TestReporting.Tests.WorkflowTests"));
+        var output = Path.Combine(root, "output");
+        Assert.That(WorkflowReport.Generate(root, output, env.GetValueOrDefault), Is.Zero);
+        var html = File.ReadAllText(Path.Combine(output, "index.html"));
+        Assert.That(html, Does.Contain("<!DOCTYPE html>").IgnoreCase);
+        Assert.That(html, Does.Not.Contain("PRIVATE-VALUE"));
+        Assert.That(html, Does.Contain("Method"));
+        Assert.That(html, Does.Not.Contain("<script src="));
     }
 
     [Test]
@@ -122,16 +136,18 @@ public sealed class WorkflowReportingTests
         Assert.That(WorkflowTelegramFormat.ProgressBar(new(99, 1, 0, 0, 0, 0, 100)), Does.Not.Contain("🟥"));
     }
 
-    [Test]
-    public void UsesOnlyRealTrxAndRunUrlsOnSeparateRows()
+    [TestCase("TRX_ARTIFACT_URL")]
+    [TestCase("REPORT_ARTIFACT_URL")]
+    public void UsesOnlyRealReportAndRunUrlsOnSeparateRows(string artifactKey)
     {
-        env["TRX_ARTIFACT_URL"] = "https://github.com/owner/tests/actions/runs/123/artifacts/456";
+        env.Remove("TRX_ARTIFACT_URL");
+        env[artifactKey] = "https://github.com/owner/tests/actions/runs/123/artifacts/456";
         env["WEB_REPORT_URL"] = "https://example.test/legacy";
         var message = Message(new(1, 0, 0, 0, 0, 0, 1));
         Assert.That(message.Keyboard!.Rows.Length, Is.EqualTo(2));
         Assert.That(message.Keyboard.Rows.All(row => row.Length == 1), Is.True);
         Assert.That(message.Keyboard.Rows[0][0].Text, Is.EqualTo("📥 Download Report"));
-        Assert.That(message.Keyboard.Rows[0][0].Url, Is.EqualTo(env["TRX_ARTIFACT_URL"]));
+        Assert.That(message.Keyboard.Rows[0][0].Url, Is.EqualTo(env[artifactKey]));
         Assert.That(message.Keyboard.Rows[1][0].Text, Is.EqualTo("🔗 GitHub Actions"));
         Assert.That(message.Text, Does.Not.Contain("Report unavailable"));
     }
