@@ -20,9 +20,6 @@ try {
     if (-not $PSBoundParameters.ContainsKey('Workers')) { $Workers = if ($manual -and $env:INPUT_WORKERS) { $env:INPUT_WORKERS } else { '1' } }
     if ($Browser -notin @('chromium', 'firefox', 'webkit')) { throw 'Unknown browser.' }
     if ($Workers -notin @('1', '2', '4')) { throw 'Workers must be 1, 2 or 4.' }
-    if ($manual -and $isCi -and $Profile -ne 'Unit' -and $env:GITHUB_REF_NAME -ne $env:DEFAULT_BRANCH) {
-        throw 'Manual site profiles must run from the default branch. Unit is allowed on feature branches without site secrets or Telegram.'
-    }
     if (-not $manual) { $Profile = 'Unit'; $Browser = 'chromium'; $Workers = '1' }
     $plan = Get-TestProfile -Profile $Profile
     if (-not $manual -and $eventName -eq 'push') {

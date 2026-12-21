@@ -94,7 +94,7 @@ jobs:
           printf 'PUBLIC_RESULTS=%s\n' "$RUNNER_TEMP/report-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB-$TEST_PROFILE-$PLAYWRIGHT_BROWSER" >> "$GITHUB_ENV"
       - name: Validate profile credentials and connectivity before setup
         id: credentials
-        if: github.event_name == 'workflow_dispatch' && inputs.profile != 'Unit' && github.ref_name == github.event.repository.default_branch
+        if: github.event_name == 'workflow_dispatch' && inputs.profile != 'Unit'
         shell: pwsh
         env:
           PREFLIGHT_STATUS_PATH: ${{ env.RAW_RESULTS }}/preflight.json
@@ -133,7 +133,7 @@ jobs:
           --output "$RUNNER_TEMP/quality-gate"
       - name: Selected manual suite, including Finmore
         id: live
-        if: github.event_name == 'workflow_dispatch' && inputs.profile != 'Unit' && github.ref_name == github.event.repository.default_branch
+        if: github.event_name == 'workflow_dispatch' && inputs.profile != 'Unit'
         shell: bash
         env:
           WP_USER: ${{ inputs.profile == 'WordPress-All' && secrets.WP_USER || '' }}

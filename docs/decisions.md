@@ -20,6 +20,8 @@ shared_dependencies: [TestProject.csproj, tools/ci/Test-RunPlan.psm1]
 | AI-DEC-004 | Approved | Реалізувати сім механізмів через AGENTS/Skills/Markdown/Git і один gate для macOS/Linux з reuse PowerShell runner. Поточні profile/browser/workers й захисти CI зберігаються. Погоджений мінімальний план CHECKPOINT A. |
 | AI-DEC-005 | Approved | Functional Memory лишається у docs/analysis/<feature>/, не дублюється в requirements/test-design; додаються Project Map, Decision і Task Memory. |
 
-| AI-DEC-006 | Approved | Погоджено у поточному діалозі: ручний Unit дозволено з feature-гілок без site secrets і Telegram. Живі site-профілі та Telegram залишаються лише на default branch; Unit виконує спільний gate й reporter tests. |
+| AI-DEC-006 | Superseded | Погоджено у поточному діалозі: ручний Unit дозволено з feature-гілок без site secrets і Telegram. Живі site-профілі та Telegram залишаються лише на default branch; Unit виконує спільний gate й reporter tests. |
+
+| AI-DEC-007 | Approved | За прямим уточненням користувача ручний запуск із feature-гілок дозволено для всіх наявних профілів, а не лише Unit. Збережено credentials/connectivity preflight, профільні environment secrets та перевірки дозволених URL/операцій. GitHub Environment protections не змінюються; Telegram залишається default-branch-only. Замінює AI-DEC-006. |
 
 Не переносити approval сценарію на операційний дозвіл. Зовнішні workflows/Telegram/production, нові бізнес-сценарії та дорогі benchmark-прогони цим впровадженням не дозволені. Фактичний remote CI потребує окремої перевірки.

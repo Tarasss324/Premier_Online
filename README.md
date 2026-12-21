@@ -164,4 +164,4 @@ python3 scripts/test-quality-gate.py
 
 [Контракт gate](docs/architecture/quality-gate.md): JSON/summary і окремі локальні logs/TRX, статуси Q1–Q7, exit codes та часткові phases. Автоматизований Passing не означає погодження ручного coverage/stability/review. [Benchmark-план](docs/architecture/ai-infrastructure-benchmark.md) ще не є виміряною економією.
 
-Ручний `Unit` дозволено також із feature-гілок для перевірки інфраструктури до злиття: site secrets не передаються, Telegram поза default branch не запускається незалежно від `send_telegram`. Для живих site-профілів збережено вимогу default branch.
+Усі профілі з `Config/run-profiles.json` дозволено запускати вручну також із feature-гілок. Site-профілі проходять той самий credentials/connectivity preflight й отримують лише потрібні secrets із відповідного GitHub Environment; Unit не отримує site secrets. Налаштовані GitHub Environment approvals/branch rules продовжують діяти. Telegram поза default branch не запускається незалежно від `send_telegram`.

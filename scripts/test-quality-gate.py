@@ -178,16 +178,37 @@ class GateContract(unittest.TestCase):
         self.assertEqual(len([c for c in calls if c[0] == 'test']), 2)
         self.assertFalse(any(c[0] == 'run' for c in calls))
 
-    def test_manual_site_profiles_remain_blocked_on_feature_branches(self):
-        for profile in ('WordPress-All', 'DemoQA-All', 'Finmore-All', 'Finmore-Smoke', 'Finmore-UI', 'Finmore-E2E'):
+    def test_all_catalog_profiles_resolve_on_feature_branches(self):
+        profiles = json.loads((ROOT / 'Config/run-profiles.json').read_text())
+        for profile, definition in profiles.items():
             with self.subTest(profile=profile):
-                result, report, calls = self.run_gate(
-                    ['--phase', 'test', '--allow-tests', '--allow-operations', '--profile', profile],
-                    {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF_NAME': 'feature/unit-validation',
-                     'DEFAULT_BRANCH': 'main', 'INPUT_PROFILE': profile})
-                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                self.assertEqual(report['status'], 'BLOCKED')
-                self.assertEqual(calls, [])
+                env = {key: value for key, value in os.environ.items()
+                       if key not in ('GITHUB_OUTPUT', 'PREFLIGHT_STATUS_PATH')}
+                env.update(GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_REF_NAME='feature/profile-validation',
+                           DEFAULT_BRANCH='main', INPUT_PROFILE=profile)
+                result = subprocess.run(['pwsh', '-NoProfile', '-File', str(ROOT / 'tools/ci/Invoke-Tests.ps1'),
+                                         '-Profile', profile, '-PlanOnly'],
+                                        cwd=ROOT, env=env, text=True, capture_output=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                plan = json.loads(result.stdout)
+                self.assertEqual(plan['Profile'], profile)
+                self.assertEqual(plan['Target'], definition['Target'])
+                self.assertEqual(plan['Suite'], definition['Suite'])
+                self.assertEqual(plan['GitHubEnvironment'], definition['GitHubEnvironment'])
+
+    def test_feature_site_profiles_still_require_selected_credentials(self):
+        for profile in ('WordPress-All', 'Finmore-All', 'Finmore-Smoke', 'Finmore-UI', 'Finmore-E2E'):
+            with self.subTest(profile=profile):
+                env = {key: value for key, value in os.environ.items()
+                       if key not in ('GITHUB_OUTPUT', 'PREFLIGHT_STATUS_PATH')
+                       and not key.startswith(('WP_', 'FINMORE_'))}
+                env.update(GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_REF_NAME='feature/profile-validation',
+                           DEFAULT_BRANCH='main')
+                result = subprocess.run(['pwsh', '-NoProfile', '-File', str(ROOT / 'tools/ci/Invoke-Tests.ps1'),
+                                         '-Profile', profile, '-ValidateOnly', '-CheckCredentials'],
+                                        cwd=ROOT, env=env, text=True, capture_output=True, timeout=15)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Missing selected-suite settings', result.stderr)
 
     def test_invalid_trx_never_passes_even_if_reporter_passes(self):
         for behavior in ('zero', 'skipped', 'missing', 'malformed', 'inconsistent', 'unknown', 'dtd'):
