@@ -6,12 +6,31 @@ using static Microsoft.Playwright.Assertions;
 namespace TestProject.Tests;
 
 [TestFixture]
-[Order(1)]
 public class CrudTests : ApiTestBase
 {
-    private int _createdPostId;
+    private int postId;
+
+    [SetUp]
+    public async Task PrepareOwnedPostAsync()
+    {
+        postId = 0;
+        var method = TestContext.CurrentContext.Test.MethodName;
+        if (method is nameof(Read_ShouldGetAllPosts) or nameof(Read_ShouldGetPostById) or
+            nameof(Update_ShouldUpdateExistingPost) or nameof(Patch_ShouldPartiallyUpdatePost) or
+            nameof(Delete_ShouldDeletePost) or nameof(Filtering_ShouldFilterPostsByStatus) or
+            nameof(Pagination_ShouldRespectPerPage))
+        {
+            var response = await Posts.CreateAsync(PostData.ForCreate());
+            try
+            {
+                await Expect(response).ToBeOKAsync();
+                postId = (await JsonOf(response)).GetProperty("id").GetInt32();
+            }
+            finally { await response.DisposeAsync(); }
+        }
+    }
  
-    [Test, Order(1)]
+    [Test]
     public async Task Create_ShouldCreateNewPost()
     {
         var postData = PostData.ForCreate();
@@ -21,14 +40,14 @@ public class CrudTests : ApiTestBase
         await Expect(response).ToBeOKAsync();
         Assert.That(response.Status, Is.EqualTo(201));
         var body = await JsonOf(response);
-        _createdPostId = body.GetProperty("id").GetInt32();
+        postId = body.GetProperty("id").GetInt32();
  
         Assert.That(body.GetProperty("title").GetProperty("rendered").GetString(), Is.EqualTo(PostData.CreatedTitle));
         Assert.That(body.GetProperty("status").GetString(), Is.EqualTo("publish"));
-        TestContext.WriteLine($"Created post ID: {_createdPostId}");
+        TestContext.WriteLine($"Created post ID: {postId}");
     }
  
-    [Test, Order(2)]
+    [Test]
     public async Task Read_ShouldGetAllPosts()
     {
         var response = await AnonymousPosts.GetAllAsync();
@@ -47,70 +66,66 @@ public class CrudTests : ApiTestBase
         });
     }
  
-    [Test, Order(3)]
+    [Test]
     public async Task Read_ShouldGetPostById()
     {
-        Assume.That(_createdPostId, Is.Not.Zero, "No post created");
  
-        var response = await AnonymousPosts.GetByIdAsync(_createdPostId);
+        var response = await AnonymousPosts.GetByIdAsync(postId);
  
         await Expect(response).ToBeOKAsync();
         var post = await JsonOf(response);
         Assert.Multiple(() =>
         {
-            Assert.That(post.GetProperty("id").GetInt32(), Is.EqualTo(_createdPostId));
+            Assert.That(post.GetProperty("id").GetInt32(), Is.EqualTo(postId));
             Assert.That(post.TryGetProperty("title", out _), Is.True);
             Assert.That(post.TryGetProperty("content", out _), Is.True);
             Assert.That(post.TryGetProperty("date", out _), Is.True);
         });
     }
  
-    [Test, Order(4)]
+    [Test]
     public async Task Update_ShouldUpdateExistingPost()
     {
-        Assume.That(_createdPostId, Is.Not.Zero, "No post created to update");
  
         var updateData = PostData.ForUpdate();
  
-        var response = await Posts.UpdateAsync(_createdPostId, updateData);
+        var response = await Posts.UpdateAsync(postId, updateData);
  
         await Expect(response).ToBeOKAsync();
         var post = await JsonOf(response);
-        Assert.That(post.GetProperty("id").GetInt32(), Is.EqualTo(_createdPostId));
+        Assert.That(post.GetProperty("id").GetInt32(), Is.EqualTo(postId));
         Assert.That(post.GetProperty("title").GetProperty("rendered").GetString(), Is.EqualTo(PostData.UpdatedTitle));
         Assert.That(post.GetProperty("content").GetProperty("rendered").GetString(), Does.Contain("updated"));
     }
  
-    [Test, Order(5)]
+    [Test]
     public async Task Patch_ShouldPartiallyUpdatePost()
     {
-        Assume.That(_createdPostId, Is.Not.Zero, "No post created to patch");
  
         var patchData = PostData.ForPatch();
-        var response = await Posts.PatchAsync(_createdPostId, patchData);
+        var response = await Posts.PatchAsync(postId, patchData);
  
         await Expect(response).ToBeOKAsync();
         var post = await JsonOf(response);
         Assert.That(post.GetProperty("title").GetProperty("rendered").GetString(), Is.EqualTo(PostData.PatchedTitle));
     }
  
-    [Test, Order(6)]
+    [Test]
     public async Task Delete_ShouldDeletePost()
     {
-        Assume.That(_createdPostId, Is.Not.Zero, "No post created to delete");
  
-        var response = await Posts.DeleteAsync(_createdPostId);
+        var response = await Posts.DeleteAsync(postId);
  
         await Expect(response).ToBeOKAsync();
         var body = await JsonOf(response);
         Assert.That(body.GetProperty("deleted").GetBoolean(), Is.True);
  
-        var getResponse = await AnonymousPosts.GetByIdAsync(_createdPostId);
+        var getResponse = await AnonymousPosts.GetByIdAsync(postId);
         await Expect(getResponse).Not.ToBeOKAsync();
         Assert.That(getResponse.Status, Is.EqualTo(404));
     }
  
-    [Test, Order(7)]
+    [Test]
     public async Task Error_ShouldReturn404ForNonExistentPost()
     {
         var response = await AnonymousPosts.GetByIdAsync(999999);
@@ -121,7 +136,7 @@ public class CrudTests : ApiTestBase
         Assert.That(body.TryGetProperty("code", out _), Is.True);
     }
  
-    [Test, Order(8)]
+    [Test]
     public async Task Error_ShouldReturn401ForUnauthorizedCreate()
     {
         var response = await AnonymousPosts.CreateAsync(PostData.ForUnauthorizedCreate());
@@ -130,7 +145,7 @@ public class CrudTests : ApiTestBase
         Assert.That(response.Status, Is.EqualTo(401));
     }
  
-    [Test, Order(9)]
+    [Test]
     public async Task Filtering_ShouldFilterPostsByStatus()
     {
         var response = await AnonymousPosts.GetByStatusAsync("publish");
@@ -141,7 +156,7 @@ public class CrudTests : ApiTestBase
             Assert.That(post.GetProperty("status").GetString(), Is.EqualTo("publish"));
     }
  
-    [Test, Order(10)]
+    [Test]
     public async Task Pagination_ShouldRespectPerPage()
     {
         const int perPage = 5;
@@ -152,11 +167,4 @@ public class CrudTests : ApiTestBase
         Assert.That(posts.GetArrayLength(), Is.LessThanOrEqualTo(perPage));
     }
  
-    [OneTimeTearDown]
-    public async Task Cleanup()
-    {
-        // Safety net in case the DELETE test did not run or failed
-        if (_createdPostId != 0)
-            await Posts.DeleteAsync(_createdPostId);
-    }
 }

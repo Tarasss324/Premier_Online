@@ -1,5 +1,7 @@
 # Ручний запуск автотестів через GitHub Actions
 
+Оновлення 2026-12-21: додано target All/Premier/WordPress/DemoQA/Finmore і спільний локальний запуск. Актуальна матриця та перевірки: [full-suite-integration-plan.md](full-suite-integration-plan.md). Нижче збережено опис попереднього етапу send_telegram.
+
 Статус: **реалізовано локально; live-перевірка нової опції не виконувалася**.
 
 ## Початкова реалізація та межі зміни

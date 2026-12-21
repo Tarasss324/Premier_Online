@@ -8,6 +8,7 @@ using TestProject.Pages;
 
 namespace TestProject.Tests;
 
+[Category("Premier")]
 [Category("UI")]
 [Category("Regression")]
 public abstract class UiTestBase : PageTest

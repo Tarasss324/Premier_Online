@@ -11,7 +11,7 @@ internal static class PostData
     public static object ForCreate() => new
     {
         title = CreatedTitle,
-        content = "This is test content created via API automation",
+        content = $"This is test content created via API automation [qa-{Guid.NewGuid():N}]",
         status = "publish",
         excerpt = "Test excerpt"
     };

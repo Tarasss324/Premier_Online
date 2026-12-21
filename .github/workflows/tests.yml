@@ -1,10 +1,16 @@
 name: Автотести
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('{0} · {1} · {2}', inputs.target, inputs.suite, inputs.browser) || format('CI · {0}', github.ref_name) }}
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
+      target:
+        description: 'System under test'
+        type: choice
+        options: [All, Premier, WordPress, DemoQA, Finmore]
+        default: All
       environment:
         description: 'Premier environment (PROD only with explicit opt-in)'
         type: choice
@@ -55,6 +61,7 @@ jobs:
       trx_url: ${{ steps.trx.outputs.artifact-url }}
       started_at: ${{ steps.started.outputs.at }}
     env:
+      INPUT_TARGET: ${{ inputs.target || 'All' }}
       INPUT_ENVIRONMENT: ${{ inputs.environment || 'DEMO' }}
       INPUT_BROWSER: ${{ inputs.browser || 'chromium' }}
       INPUT_SUITE: ${{ inputs.suite || 'Unit' }}
@@ -78,8 +85,8 @@ jobs:
       - name: Unique paths after input validation
         id: paths
         run: |
-          printf 'RAW_RESULTS=%s\n' "$RUNNER_TEMP/results-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB-$PLAYWRIGHT_BROWSER" >> "$GITHUB_ENV"
-          printf 'PUBLIC_RESULTS=%s\n' "$RUNNER_TEMP/report-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB-$PLAYWRIGHT_BROWSER" >> "$GITHUB_ENV"
+          printf 'RAW_RESULTS=%s\n' "$RUNNER_TEMP/results-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB-$INPUT_TARGET-$PLAYWRIGHT_BROWSER" >> "$GITHUB_ENV"
+          printf 'PUBLIC_RESULTS=%s\n' "$RUNNER_TEMP/report-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB-$INPUT_TARGET-$PLAYWRIGHT_BROWSER" >> "$GITHUB_ENV"
       - name: PR notification policy
         if: github.event_name == 'pull_request'
         run: echo 'Telegram is intentionally skipped for PRs; no notification secrets are provided.'
@@ -94,7 +101,7 @@ jobs:
           dotnet restore tools/TestReporting.Tests/TestReporting.Tests.csproj
           dotnet build tools/TestReporting.Tests/TestReporting.Tests.csproj --no-restore
       - name: Install selected browser
-        if: github.event_name != 'pull_request' && inputs.suite != 'API' && inputs.suite != 'Unit'
+        if: github.event_name != 'pull_request' && inputs.target != 'WordPress' && inputs.suite != 'API' && inputs.suite != 'Unit'
         shell: pwsh
         run: '& ./bin/Debug/net10.0/playwright.ps1 install --with-deps $env:INPUT_BROWSER'
       - name: PR unit tests / main safe smoke (no secrets)
@@ -141,7 +148,7 @@ jobs:
         timeout-minutes: 2
         uses: actions/upload-artifact@v4
         with:
-          name: trx-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ inputs.browser || 'chromium' }}
+          name: trx-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ inputs.target || 'All' }}-${{ inputs.browser || 'chromium' }}
           path: ${{ env.PUBLIC_RESULTS }}/trx/**/*.trx
           if-no-files-found: error
           retention-days: 14
@@ -151,7 +158,7 @@ jobs:
         timeout-minutes: 2
         uses: actions/upload-artifact@v4
         with:
-          name: summary-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ inputs.browser || 'chromium' }}
+          name: summary-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}-${{ inputs.target || 'All' }}-${{ inputs.browser || 'chromium' }}
           path: |
             ${{ env.PUBLIC_RESULTS }}/telegram-summary.json
             ${{ env.PUBLIC_RESULTS }}/report.md

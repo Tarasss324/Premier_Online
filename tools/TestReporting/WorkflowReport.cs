@@ -68,7 +68,7 @@ internal static class WorkflowReport
 
     private static string? TypeOf(TestResult test)
     {
-        if (test.Group == "reporter" || test.ClassName.EndsWith(".ConfigurationTests", StringComparison.Ordinal)) return "Unit";
+        if (test.Group == "reporter" || new[] { ".ConfigurationTests", ".OwnedPostRegistryTests", ".RunPlanTests" }.Any(test.ClassName.EndsWith)) return "Unit";
         if (test.ClassName.EndsWith(".FinmoreAuthenticationTests", StringComparison.Ordinal)) return "E2E";
         if (new[] { ".CrudTests", ".ValidationTests", ".PerformanceTests" }.Any(test.ClassName.EndsWith)) return "API";
         if (new[] { ".HomePageTests", ".HeaderTests", ".SignInTests", ".RegistrationTests", ".PracticeFormTests", ".FinmoreLoginTests" }.Any(test.ClassName.EndsWith)) return "UI";
