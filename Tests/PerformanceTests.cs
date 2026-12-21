@@ -6,7 +6,6 @@ using static Microsoft.Playwright.Assertions;
 namespace TestProject.Tests;
 
 [TestFixture]
-[Order(3)]
 public class PerformanceTests : ApiTestBase
 {
     private static async Task<(T Result, long Ms)> Measure<T>(Func<Task<T>> action)
@@ -17,7 +16,7 @@ public class PerformanceTests : ApiTestBase
         return (result, sw.ElapsedMilliseconds);
     }
  
-    private async Task<int> CreateDraft(object data)
+    private async Task<int> CreatePostAsync(object data)
     {
         var response = await Posts.CreateAsync(data);
         await Expect(response).ToBeOKAsync();
@@ -38,7 +37,9 @@ public class PerformanceTests : ApiTestBase
     [Test]
     public async Task GetSinglePost_ShouldRespondInAcceptableTime()
     {
-        var (_, ms) = await Measure(() => AnonymousPosts.GetByIdAsync(1));
+        var id = await CreatePostAsync(PostData.ForCreate());
+        var (response, ms) = await Measure(() => AnonymousPosts.GetByIdAsync(id));
+        await Expect(response).ToBeOKAsync();
  
         TestContext.WriteLine($"GET single post response time: {ms}ms");
         Assert.That(ms, Is.LessThan(1500));
@@ -60,7 +61,7 @@ public class PerformanceTests : ApiTestBase
     [Test]
     public async Task PutUpdate_ShouldRespondInAcceptableTime()
     {
-        var id = await CreateDraft(PostData.DraftForUpdate());
+        var id = await CreatePostAsync(PostData.DraftForUpdate());
         try
         {
             var (response, ms) = await Measure(() => Posts.UpdateAsync(id, PostData.ForPerformanceUpdate()));
@@ -78,7 +79,7 @@ public class PerformanceTests : ApiTestBase
     [Test]
     public async Task Delete_ShouldRespondInAcceptableTime()
     {
-        var id = await CreateDraft(PostData.DraftForDelete());
+        var id = await CreatePostAsync(PostData.DraftForDelete());
  
         var (response, ms) = await Measure(() => Posts.DeleteAsync(id));
  

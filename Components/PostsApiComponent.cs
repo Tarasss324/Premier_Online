@@ -7,9 +7,22 @@ public sealed class PostsApiComponent(IAPIRequestContext request, System.Action<
 {
     private const string Endpoint = "posts";
 
+    private static async Task<IAPIResponse> SendAsync(Func<Task<IAPIResponse>> send)
+    {
+        try { return await send(); }
+        catch (Exception exception) when (exception is PlaywrightException or TimeoutException)
+        {
+            // APIRequest errors may contain the complete Authorization header and body.
+            // Keep the failure and its technical type, without the raw message/inner exception.
+            throw new InvalidOperationException("WordPress request failed: " + exception.GetType().Name +
+                ". Credentials and request data omitted; server-side completion may be unknown.");
+        }
+    }
+
+
     public async Task<IAPIResponse> CreateAsync(object data)
     {
-        var response = await request.PostAsync(Endpoint, new() { DataObject = data });
+        var response = await SendAsync(() => request.PostAsync(Endpoint, new() { DataObject = data }));
         if (response.Ok && onCreated is not null)
         {
             try
@@ -27,21 +40,21 @@ public sealed class PostsApiComponent(IAPIRequestContext request, System.Action<
     }
 
     public Task<IAPIResponse> GetAllAsync() =>
-        request.GetAsync(Endpoint);
+        SendAsync(() => request.GetAsync(Endpoint));
 
     public Task<IAPIResponse> GetByIdAsync(int id) =>
-        request.GetAsync($"{Endpoint}/{id}");
+        SendAsync(() => request.GetAsync($"{Endpoint}/{id}"));
 
     public Task<IAPIResponse> UpdateAsync(int id, object data) =>
-        request.PutAsync($"{Endpoint}/{id}", new() { DataObject = data });
+        SendAsync(() => request.PutAsync($"{Endpoint}/{id}", new() { DataObject = data }));
 
     public Task<IAPIResponse> PatchAsync(int id, object data) =>
-        request.PatchAsync($"{Endpoint}/{id}", new() { DataObject = data });
+        SendAsync(() => request.PatchAsync($"{Endpoint}/{id}", new() { DataObject = data }));
 
     // force=true permanently deletes the post instead of moving it to trash.
     public async Task<IAPIResponse> DeleteAsync(int id)
     {
-        var response = await request.DeleteAsync($"{Endpoint}/{id}?force=true");
+        var response = await SendAsync(() => request.DeleteAsync($"{Endpoint}/{id}?force=true"));
         if (response.Ok && onDeleted is not null)
         {
             try
@@ -59,8 +72,8 @@ public sealed class PostsApiComponent(IAPIRequestContext request, System.Action<
     }
 
     public Task<IAPIResponse> GetByStatusAsync(string status) =>
-        request.GetAsync($"{Endpoint}?status={Uri.EscapeDataString(status)}");
+        SendAsync(() => request.GetAsync($"{Endpoint}?status={Uri.EscapeDataString(status)}"));
 
     public Task<IAPIResponse> GetWithPageSizeAsync(int perPage) =>
-        request.GetAsync($"{Endpoint}?per_page={perPage}");
+        SendAsync(() => request.GetAsync($"{Endpoint}?per_page={perPage}"));
 }

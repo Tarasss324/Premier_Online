@@ -83,6 +83,22 @@ public sealed class WorkflowReportingTests
     }
 
     [Test]
+    public void WorkflowReportIdentifiesSelectedSiteAndExportsOnlySafeFailureDiagnostics()
+    {
+        env["TEST_TARGET"] = "Finmore"; env["TEST_SUITE"] = "E2E";
+        WriteGroup("suite", Fixture("Failed", "TestProject.Tests.Finmore.FinmoreAuthenticationTests"));
+        WriteGroup("reporter", Fixture("Passed", "TestReporting.Tests.WorkflowTests"));
+        var output = Path.Combine(root, "output");
+        Assert.That(WorkflowReport.Generate(root, output, env.GetValueOrDefault), Is.Zero);
+        var html = File.ReadAllText(Path.Combine(output, "index.html"));
+        Assert.That(html, Does.Contain("Finmore").And.Contain("E2E"));
+        Assert.That(File.ReadAllText(Path.Combine(output, "report.md")), Does.Contain("Selected target: Finmore"));
+        var diagnostics = File.ReadAllText(Path.Combine(output, "diagnostics.log"));
+        Assert.That(diagnostics, Does.Contain("Method"));
+        Assert.That(diagnostics, Does.Not.Contain("PRIVATE-VALUE"));
+    }
+
+    [Test]
     public void MissingTrxRetainsAvailableResultsAndFailsReporting()
     {
         WriteGroup("suite", Fixture("Passed"));

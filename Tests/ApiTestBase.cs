@@ -14,7 +14,7 @@ namespace TestProject.Tests;
 [Category("Regression")]
 public abstract class ApiTestBase
 {
-    protected const string BaseUrl = "https://dev.emeli.in.ua/wp-json/wp/v2/";
+    protected static string BaseUrl => SiteCatalog.FixedUri("WordPress").AbsoluteUri;
 
     private IPlaywright? _playwright;
     private IAPIRequestContext? _api;

@@ -57,7 +57,7 @@ public class Clicker
 
             var urlWaitTask = Page.WaitForURLAsync(urlPattern);
             await locator.ClickAsync(options);
-            await Page.WaitForURLAsync(urlPattern);
+            await urlWaitTask;
             Logger.LogDebug("Navigated -> {Url}", Page.Url);
         }
         catch (Exception exception)
@@ -103,8 +103,12 @@ public class Clicker
 
         try
         {
-            await EnsureEditableAsync(locator, elementName);
             await locator.FillAsync(value, options);
+        }
+        catch (PlaywrightException) when (isSensitive)
+        {
+            Logger.LogError("Sensitive input failed; values omitted.");
+            throw new InvalidOperationException("Sensitive input failed; values omitted.");
         }
         catch (Exception exception)
         {
@@ -119,7 +123,6 @@ public class Clicker
 
         try
         {
-            await EnsureEditableAsync(locator, elementName);
             await locator.ClearAsync();
         }
         catch (Exception exception)
@@ -135,8 +138,13 @@ public class Clicker
 
         try
         {
-            await EnsureEditableAsync(locator, elementName);
+            await locator.FocusAsync();
             await locator.PressSequentiallyAsync(value);
+        }
+        catch (PlaywrightException) when (isSensitive)
+        {
+            Logger.LogError("Sensitive typing failed; values omitted.");
+            throw new InvalidOperationException("Sensitive typing failed; values omitted.");
         }
         catch (Exception exception)
         {
@@ -224,6 +232,11 @@ public class Clicker
         {
             await Expect(locator).ToHaveValueAsync(expected);
         }
+        catch (PlaywrightException) when (isSensitive)
+        {
+            Logger.LogError("Sensitive value assertion failed; values omitted.");
+            throw new InvalidOperationException("Sensitive value assertion failed; values omitted.");
+        }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Expect value FAILED -> '{Element}'", elementName);
@@ -285,11 +298,4 @@ public class Clicker
         await ShouldBeEnabledAsync(locator, elementName);
     }
 
-    private async Task EnsureEditableAsync(ILocator locator, string elementName)
-    {
-        await ShouldBeVisibleAsync(locator, elementName);
-
-        await locator.DblClickAsync();
-        await Expect(locator).ToBeEditableAsync();
-    }
 }

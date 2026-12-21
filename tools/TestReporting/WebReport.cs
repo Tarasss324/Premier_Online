@@ -36,6 +36,10 @@ internal static class WebReport
             .Append(Field("Коміт", Regex.IsMatch(sha, @"\A[0-9a-fA-F]{7,64}\z") ? sha[..7] : Unavailable))
             .Append(Field("Початок", start?.ToString("dd.MM.yyyy, HH:mm:ss 'UTC'", System.Globalization.CultureInfo.InvariantCulture) ?? Unavailable))
             .Append(Field("Тривалість за TRX", Seconds(elapsed)));
+        if (env("TEST_TARGET") is "All" or "Premier" or "WordPress" or "DemoQA" or "Finmore")
+            metadata.Append(Field("Обрана система", env("TEST_TARGET")!));
+        if (env("TEST_SUITE") is "All" or "Smoke" or "Regression" or "UI" or "API" or "E2E" or "Unit" or "Unit + guest Smoke")
+            metadata.Append(Field("Набір тестів", env("TEST_SUITE")!));
         if (ReportLinks.Actions(env) is { } run)
         {
             var attempt = env("GITHUB_RUN_ATTEMPT") ?? "";
@@ -87,7 +91,7 @@ internal static class WebReport
         var outcome = test.State is TestStatus.Failed or TestStatus.Broken or TestStatus.Other && test.Outcome is not null
             ? $"<small>{Encode(test.Outcome)}</small>" : "";
         return $"<li class=\"test\" data-status=\"{StateKey(test.State)}\"><div><div class=\"test-name\">{name}</div>" +
-               $"<small>{Encode(TrxReport.Suites.GetValueOrDefault(test.Group, test.Group == "reporter" ? "Reporting Unit" : "Selected suite"))} · {Encode(test.ClassName)}</small></div>" +
+               $"<small>{Encode(TrxReport.Suites.GetValueOrDefault(test.Group, test.Group == "reporter" ? "Reporting Unit" : test.Group))} · {Encode(test.ClassName)}</small></div>" +
                $"<span class=\"test-state\"><strong>{StatusLabels[(int)test.State].Singular}</strong>{outcome}</span>" +
                $"<span class=\"test-time\">{Seconds(test.Seconds)}</span></li>";
     }

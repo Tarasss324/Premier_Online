@@ -38,15 +38,19 @@ public sealed class OwnedPostRegistryTests
         Assert.That(remaining, Is.EqualTo(new[] { 1 }));
     }
 
-    [Test]
-    public async Task NetworkFailureDoesNotPreventOtherOwnedCleanupAsync()
+    [TestCase(false), TestCase(true)]
+    public async Task NetworkFailureDoesNotPreventOtherOwnedCleanupAsync(bool sanitized)
     {
         var registry = new OwnedPostRegistry(); registry.Track(1); registry.Track(2);
         var called = new List<int>();
         var failed = await registry.CleanupAsync(id =>
         {
             called.Add(id);
-            if (id == 1) throw new PlaywrightException("Synthetic failure; must not escape as a raw payload.");
+            if (id == 1)
+            {
+                if (sanitized) throw new InvalidOperationException("Sanitized API transport failure.");
+                throw new PlaywrightException("Synthetic failure; must not escape as a raw payload.");
+            }
             return Task.FromResult(200);
         });
         Assert.That(called, Is.EquivalentTo(new[] { 1, 2 }));

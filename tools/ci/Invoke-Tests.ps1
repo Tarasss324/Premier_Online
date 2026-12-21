@@ -2,7 +2,7 @@ param(
     [string]$Target, [string]$Suite, [string]$Environment, [string]$Browser,
     [string]$Workers, [string]$ResultsDirectory,
     [switch]$AllowOperations, [switch]$AllowProduction,
-    [switch]$ValidateOnly, [switch]$PlanOnly, [switch]$NoBuild
+    [switch]$ValidateOnly, [switch]$PlanOnly, [switch]$NoBuild, [switch]$CheckCredentials
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Test-RunPlan.psm1') -Force
@@ -24,7 +24,7 @@ try {
     if ($Browser -notin @('chromium', 'firefox', 'webkit')) { throw 'Unknown browser.' }
     if ($Workers -notin @('1', '2', '4')) { throw 'Workers must be 1, 2 or 4.' }
     if ($manual -and $isCi -and $env:GITHUB_REF_NAME -ne $env:DEFAULT_BRANCH) { throw 'Live tests must run from the default branch.' }
-    if (-not $manual) { $Target = 'All' }
+    if (-not $manual) { $Target = 'All'; $Suite = 'Unit'; $Environment = 'DEMO'; $Browser = 'chromium'; $Workers = '1' }
     $plan = Get-TestRunPlan -Target $Target -Suite $Suite
     $Target = $plan.Target
     $Suite = $plan.Suite
@@ -58,7 +58,7 @@ try {
         $policy = Get-Content Config/environments.json -Raw | ConvertFrom-Json
         $env:TEST_ENV = $Environment.ToLowerInvariant()
         $env:ALLOW_PRODUCTION_TESTS = if ($Environment -eq 'PROD') { 'true' } else { 'false' }
-        if ($Environment -eq 'PROD') { $env:BASE_URL = 'https://www.premieronline.com' }
+        if ($Environment -eq 'PROD') { $env:BASE_URL = (Get-Content Config/sites.json -Raw | ConvertFrom-Json).Premier.ProductionUrl }
         else {
             $stageUrl = if ($env:PREMIER_STAGE_URL) { $env:PREMIER_STAGE_URL } elseif (-not $isCi) { $env:BASE_URL } else { $null }
             $uri = $null
@@ -70,15 +70,22 @@ try {
             $env:BASE_URL = $uri.AbsoluteUri
         }
     }
+    if (-not $ValidateOnly -or $CheckCredentials) {
+        $missing = @($plan.RequiredSettings | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
+        if ($missing.Count) { throw ('Missing selected-suite settings: ' + ($missing -join ', ')) }
+    }
     if ($ValidateOnly) {
+        if ($isCi -and $env:GITHUB_OUTPUT) {
+            "needs_browser=$($plan.NeedsBrowser.ToString().ToLowerInvariant())" | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+        }
         Write-Output "Validated: target=$Target environment=$Environment browser=$Browser suite=$Suite workers=$Workers"
         exit 0
     }
-    $missing = @($plan.RequiredSettings | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
-    if ($missing.Count) { throw ('Missing selected-suite settings: ' + ($missing -join ', ')) }
     if ('Finmore' -in $plan.Targets) { $env:FINMORE_ALLOW_AUTH_OPERATIONS = 'true' }
     if ($plan.TargetIgnored) { Write-Output 'Unit selected: target is not applied; no site tests run.' }
     $env:PLAYWRIGHT_BROWSER = $Browser
+    $env:TEST_TARGET = $Target
+    $env:TEST_SUITE = if (-not $manual -and $eventName -eq 'push') { 'Unit + guest Smoke' } else { $Suite }
     if ($isCi) {
         $raw = $env:RAW_RESULTS
         if (-not $raw) { throw 'RAW_RESULTS is required in CI.' }

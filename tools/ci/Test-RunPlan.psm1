@@ -1,18 +1,15 @@
 function Get-TestRunPlan {
     param([string]$Target = 'All', [string]$Suite = 'All')
-    if ($Target -notin @('All', 'Premier', 'WordPress', 'DemoQA', 'Finmore')) { throw 'Unknown target.' }
+    $catalogPath = Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'Config/sites.json'
+    $catalog = Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json -AsHashtable
+    $targets = @('All') + @($catalog.Keys)
+    if ($Target -notin $targets) { throw 'Unknown target.' }
     if ($Suite -notin @('All', 'Smoke', 'Regression', 'UI', 'API', 'E2E', 'Unit')) { throw 'Unknown suite.' }
-    $Target = @('All', 'Premier', 'WordPress', 'DemoQA', 'Finmore') | Where-Object { $_ -eq $Target } | Select-Object -First 1
+    $Target = $targets | Where-Object { $_ -eq $Target } | Select-Object -First 1
     $Suite = @('All', 'Smoke', 'Regression', 'UI', 'API', 'E2E', 'Unit') | Where-Object { $_ -eq $Suite } | Select-Object -First 1
-    $supported = [ordered]@{
-        Premier = @('All', 'Smoke', 'Regression', 'UI')
-        WordPress = @('All', 'Regression', 'API')
-        DemoQA = @('All', 'Regression', 'UI')
-        Finmore = @('All', 'Smoke', 'Regression', 'UI', 'E2E')
-    }
     $selected = @()
     if ($Suite -ne 'Unit') {
-        $selected = @($supported.Keys | Where-Object { ($Target -eq 'All' -or $_ -eq $Target) -and $Suite -in $supported[$_] })
+        $selected = @($catalog.Keys | Where-Object { ($Target -eq 'All' -or $_ -eq $Target) -and $Suite -in $catalog[$_].Suites })
         if ($selected.Count -eq 0) { throw 'The selected target/suite combination has no supported tests.' }
     }
     $parts = @()
@@ -22,18 +19,18 @@ function Get-TestRunPlan {
         if ($Suite -ne 'All') { $parts += "TestCategory=$Suite" }
     }
     $required = @()
-    if ('Premier' -in $selected) { $required += @('TEST_USER_EMAIL', 'TEST_USER_PASSWORD') }
-    if ('WordPress' -in $selected) { $required += @('WP_USER', 'WP_APP_PASSWORD') }
-    if ('Finmore' -in $selected) {
-        $required += @('FINMORE_USER_EMAIL', 'FINMORE_USER_PASSWORD')
-        if ($Suite -in @('All', 'Regression', 'UI')) { $required += 'FINMORE_ABSENT_EMAIL' }
+    foreach ($site in $selected) {
+        $required += @($catalog[$site].RequiredSettings)
+        foreach ($key in $catalog[$site].AdditionalSettings.Keys) {
+            if ($Suite -in $catalog[$site].AdditionalSettings[$key]) { $required += $key }
+        }
     }
     [pscustomobject]@{
         Target = $Target; Suite = $Suite; Targets = @($selected)
         Filter = $parts -join '&'; RequiredSettings = @($required)
         NeedsPremier = 'Premier' -in $selected
-        NeedsBrowser = @($selected | Where-Object { $_ -ne 'WordPress' }).Count -gt 0
-        NeedsOperations = @($selected | Where-Object { $_ -ne 'DemoQA' }).Count -gt 0
+        NeedsBrowser = @($selected | Where-Object { $catalog[$_].RequiresBrowser }).Count -gt 0
+        NeedsOperations = @($selected | Where-Object { $catalog[$_].RequiresOperations }).Count -gt 0
         TargetIgnored = $Suite -eq 'Unit'
     }
 }

@@ -6,7 +6,6 @@ using static Microsoft.Playwright.Assertions;
 namespace TestProject.Tests;
 
 [TestFixture]
-[Order(2)]
 public class ValidationTests : ApiTestBase
 {
     [Test]

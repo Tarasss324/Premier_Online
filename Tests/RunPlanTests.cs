@@ -91,6 +91,45 @@ public sealed class RunPlanTests
         finally { Directory.Delete(root, true); }
     }
 
+    [TestCase("pull_request", "TestCategory=Unit", false)]
+    [TestCase("push", "TestCategory=Unit|CaseId=AUTH-019", true)]
+    public async Task AutomaticProfilesIgnoreLiveCliOverridesAsync(string eventName, string filter, bool browser)
+    {
+        var result = await RunAsync("& $env:QA_RUNNER -Target WordPress -Suite API -Environment PROD -PlanOnly; exit $LASTEXITCODE",
+            RunnerEnvironment(eventName));
+        Assert.That(result.Exit, Is.Zero, result.Error);
+        using var json = JsonDocument.Parse(result.Output);
+        Assert.That(json.RootElement.GetProperty("Filter").GetString(), Is.EqualTo(filter));
+        Assert.That(json.RootElement.GetProperty("NeedsBrowser").GetBoolean(), Is.EqualTo(browser));
+        Assert.That(json.RootElement.GetProperty("RequiredSettings").GetArrayLength(), Is.Zero);
+    }
+
+    [Test]
+    public async Task DemoQaManualPreflightMatchesReportedConfigurationAsync()
+    {
+        var result = await RunAsync("& $env:QA_RUNNER -Target DemoQA -Suite All -Environment STAGE -Browser chromium -Workers 1 -ValidateOnly -CheckCredentials; exit $LASTEXITCODE",
+            RunnerEnvironment("workflow_dispatch"));
+        Assert.That(result.Exit, Is.Zero, result.Error);
+        Assert.That(result.Output, Does.Contain("Validated: target=DemoQA"));
+    }
+
+    [Test]
+    public async Task MissingSelectedCredentialsFailAtEarlyManualPreflightAsync()
+    {
+        var values = RunnerEnvironment("workflow_dispatch");
+        values["WP_USER"] = null; values["WP_APP_PASSWORD"] = null;
+        var result = await RunAsync("& $env:QA_RUNNER -Target WordPress -Suite All -AllowOperations -ValidateOnly -CheckCredentials", values);
+        Assert.That(result.Exit, Is.Not.Zero);
+        Assert.That(result.Error, Does.Contain("Missing selected-suite settings: WP_USER, WP_APP_PASSWORD"));
+    }
+
+    private static Dictionary<string, string?> RunnerEnvironment(string eventName) => new()
+    {
+        ["QA_RUNNER"] = Path.Combine(TestConfig.FindProjectDirectory()!, "tools", "ci", "Invoke-Tests.ps1"),
+        ["GITHUB_EVENT_NAME"] = eventName, ["GITHUB_REF_NAME"] = "main", ["DEFAULT_BRANCH"] = "main",
+        ["GITHUB_OUTPUT"] = null, ["INPUT_ALLOW_OPERATIONS"] = "false", ["INPUT_ALLOW_PRODUCTION"] = "false"
+    };
+
     private static Task<(int Exit, string Output, string Error)> PlanAsync(string target, string suite) =>
         RunAsync("Get-TestRunPlan -Target $env:QA_TARGET -Suite $env:QA_SUITE | ConvertTo-Json -Depth 4 -Compress", new() { ["QA_TARGET"] = target, ["QA_SUITE"] = suite });
 

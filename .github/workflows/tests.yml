@@ -72,6 +72,8 @@ jobs:
       PREMIER_STAGE_URL: ${{ vars.PREMIER_STAGE_URL }}
       PLAYWRIGHT_BROWSER: ${{ inputs.browser || 'chromium' }}
       REPORT_PROFILE: trx
+      TEST_TARGET: ${{ inputs.target || 'All' }}
+      TEST_SUITE: ${{ inputs.suite || (github.event_name == 'push' && 'Unit + guest Smoke') || 'Unit' }}
     steps:
       - name: Run start
         id: started
@@ -80,6 +82,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate inputs and target policy
+        id: validate
         shell: pwsh
         run: ./tools/ci/Invoke-Tests.ps1 -ValidateOnly
       - name: Unique paths after input validation
@@ -87,6 +90,19 @@ jobs:
         run: |
           printf 'RAW_RESULTS=%s\n' "$RUNNER_TEMP/results-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB-$INPUT_TARGET-$PLAYWRIGHT_BROWSER" >> "$GITHUB_ENV"
           printf 'PUBLIC_RESULTS=%s\n' "$RUNNER_TEMP/report-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB-$INPUT_TARGET-$PLAYWRIGHT_BROWSER" >> "$GITHUB_ENV"
+      - name: Validate selected credentials before setup
+        id: credentials
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+        shell: pwsh
+        env:
+          TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+          TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
+          FINMORE_USER_EMAIL: ${{ secrets.FINMORE_USER_EMAIL }}
+          FINMORE_USER_PASSWORD: ${{ secrets.FINMORE_USER_PASSWORD }}
+          FINMORE_ABSENT_EMAIL: ${{ vars.FINMORE_ABSENT_EMAIL }}
+        run: ./tools/ci/Invoke-Tests.ps1 -ValidateOnly -CheckCredentials
       - name: PR notification policy
         if: github.event_name == 'pull_request'
         run: echo 'Telegram is intentionally skipped for PRs; no notification secrets are provided.'
@@ -101,7 +117,7 @@ jobs:
           dotnet restore tools/TestReporting.Tests/TestReporting.Tests.csproj
           dotnet build tools/TestReporting.Tests/TestReporting.Tests.csproj --no-restore
       - name: Install selected browser
-        if: github.event_name != 'pull_request' && inputs.target != 'WordPress' && inputs.suite != 'API' && inputs.suite != 'Unit'
+        if: steps.validate.outputs.needs_browser == 'true'
         shell: pwsh
         run: '& ./bin/Debug/net10.0/playwright.ps1 install --with-deps $env:INPUT_BROWSER'
       - name: PR unit tests / main safe smoke (no secrets)
@@ -165,6 +181,32 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Save safe execution diagnostics
+        if: always()
+        shell: pwsh
+        env:
+          POLICY_OUTCOME: ${{ steps.validate.outcome }}
+          CREDENTIALS_OUTCOME: ${{ steps.credentials.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          SUITE_OUTCOME: ${{ github.event_name == 'workflow_dispatch' && steps.live.outcome || steps.safe.outcome }}
+          REPORT_OUTCOME: ${{ steps.report.outcome }}
+        run: |
+          @{
+            target = $env:TEST_TARGET; suite = $env:TEST_SUITE
+            policy = $env:POLICY_OUTCOME; credentials = $env:CREDENTIALS_OUTCOME
+            build = $env:BUILD_OUTCOME; tests = $env:SUITE_OUTCOME; report = $env:REPORT_OUTCOME
+          } | ConvertTo-Json | Set-Content "$env:RUNNER_TEMP/execution-diagnostics.log"
+      - name: Upload safe diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          path: |
+            ${{ runner.temp }}/execution-diagnostics.log
+            ${{ env.PUBLIC_RESULTS }}/diagnostics.log
+          if-no-files-found: error
+          retention-days: 14
+
   telegram:
     needs: tests
     # No PR code is executed with Telegram secrets. Protect CI/STAGE/PROD environments.
@@ -179,7 +221,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:

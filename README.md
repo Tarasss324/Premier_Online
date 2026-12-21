@@ -160,6 +160,14 @@ STAGE не підміняється production. Для нього встанов
 
 Повна таблиця параметрів, наявні Secrets/Variables/Environments, результати локальної перевірки та обмеження: [manual-workflow.md](docs/architecture/manual-workflow.md).
 
+### Каталог сайтів і рання діагностика
+
+Єдині suite/required keys/operations/browser та чинні фіксовані URL описані у [Config/sites.json](Config/sites.json). Його читають PowerShell runner і C# fixtures. Premier URL додатково проходить наявну environment/host policy; `environment=STAGE` не перемикає WordPress, DemoQA або Finmore на інший сайт. Новий сайт потребує запису в каталозі, справжніх PO/категорій і відповідної опції workflow, а не копії бізнес-тестів під іншим URL.
+
+Manual-only preflight `-ValidateOnly -CheckCredentials` перевіряє ключі вибраної системи до build/browser install. PR/push мають фіксовані безпечні профілі; встановлення браузера використовує результат цього самого run plan. Для збоїв зберігається окремий `diagnostics-…` artifact зі статусами етапів та безпечною класифікацією помилок. HTML показує selected target/suite і систему в кожному рядку. Raw console, screenshots і traces із потенційними credentials не публікуються автоматично.
+
+Результати поточного аудиту, підтверджені обмеження середовищ і пріоритети: [framework-audit-2026-12-21.md](docs/architecture/framework-audit-2026-12-21.md).
+
 ### Вибір системи та повторний запуск
 
 `target` перетинається із `suite`. Несумісна комбінація відхиляється до виконання; наприклад WordPress + UI. `suite=Unit` ігнорує target і запускає спільні Unit без сайтів. Репортер перевіряється один раз у кожному прогоні.

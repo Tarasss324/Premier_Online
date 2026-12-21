@@ -4,7 +4,7 @@ namespace TestProject.Config;
 // Do not fall back to Premier Online .env files or its credentials.
 internal static class FinmoreTestConfig
 {
-    internal const string Url = "https://finmore.netlify.app/";
+    internal static string Url => SiteCatalog.FixedUri("Finmore").AbsoluteUri;
     internal static bool AllowAuthOperations =>
         string.Equals(Environment.GetEnvironmentVariable("FINMORE_ALLOW_AUTH_OPERATIONS"),
             "true", StringComparison.OrdinalIgnoreCase);

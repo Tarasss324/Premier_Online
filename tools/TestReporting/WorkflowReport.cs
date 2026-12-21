@@ -40,7 +40,7 @@ internal static class WorkflowReport
                 var safePath = Path.Combine(destination, "trx", group, group + ".trx");
                 Export(path, safePath);
                 using var safeStream = File.OpenRead(safePath);
-                htmlTests.AddRange(TrxReport.Parse(safeStream, group).Tests);
+                htmlTests.AddRange(TrxReport.Parse(safeStream, group).Tests.Select(test => test with { Group = SiteOf(test) }));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or XmlException)
             {
@@ -66,15 +66,30 @@ internal static class WorkflowReport
         File.WriteAllText(Path.Combine(destination, RunNotification.FileName), JsonSerializer.Serialize(notification));
         var text = $"# Test results\n\nTotal: {totals.Total}; Passed: {totals.Passed}; Failed: {totals.Failed}; Broken: {totals.Broken}; Skipped/NotExecuted: {totals.Skipped}.\n";
         if (issues.Count > 0) text += "\nIncomplete report:\n" + string.Join('\n', issues.Select(i => "- " + i));
+        var target = env("TEST_TARGET");
+        if (target is "All" or "Premier" or "WordPress" or "DemoQA" or "Finmore") text += "\nSelected target: " + target + "\n";
+        File.WriteAllText(Path.Combine(destination, "diagnostics.log"), string.Join('\n',
+            issues.Concat(tests.Where(test => test.State is TestStatus.Failed or TestStatus.Broken)
+                .Select(test => TestDiagnostics.ForNotification(test))
+                .Select(problem => problem.Name + ": " + problem.Reason))));
         File.WriteAllText(Path.Combine(destination, "report.md"), text);
         if (env("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary) File.AppendAllText(summary, text);
         Console.WriteLine($"TRX summary: total={totals.Total}, passed={totals.Passed}, failed={totals.Failed}, incomplete={issues.Count > 0}");
         return issues.Count > 0 || totals.Total == 0 ? 1 : 0;
     }
 
+    private static string SiteOf(TestResult test)
+    {
+        if (TypeOf(test) == "Unit") return "Unit";
+        if (test.ClassName.Contains(".Finmore.", StringComparison.Ordinal)) return "Finmore";
+        if (TypeOf(test) == "API") return "WordPress";
+        if (test.ClassName.EndsWith(".PracticeFormTests", StringComparison.Ordinal)) return "DemoQA";
+        return TypeOf(test) == "UI" ? "Premier" : "Selected suite";
+    }
+
     private static string? TypeOf(TestResult test)
     {
-        if (test.Group == "reporter" || new[] { ".ConfigurationTests", ".OwnedPostRegistryTests", ".RunPlanTests" }.Any(test.ClassName.EndsWith)) return "Unit";
+        if (test.Group == "reporter" || new[] { ".ConfigurationTests", ".OwnedPostRegistryTests", ".RunPlanTests", ".SiteCatalogTests", ".ClickerTests", ".PostsApiComponentTests" }.Any(test.ClassName.EndsWith)) return "Unit";
         if (test.ClassName.EndsWith(".FinmoreAuthenticationTests", StringComparison.Ordinal)) return "E2E";
         if (new[] { ".CrudTests", ".ValidationTests", ".PerformanceTests" }.Any(test.ClassName.EndsWith)) return "API";
         if (new[] { ".HomePageTests", ".HeaderTests", ".SignInTests", ".RegistrationTests", ".PracticeFormTests", ".FinmoreLoginTests" }.Any(test.ClassName.EndsWith)) return "UI";

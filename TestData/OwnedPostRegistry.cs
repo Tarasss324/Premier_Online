@@ -25,7 +25,7 @@ internal sealed class OwnedPostRegistry
                 if (status is >= 200 and < 300 or 404) ids.Remove(id);
                 else failed.Add(id);
             }
-            catch (Exception exception) when (exception is PlaywrightException or HttpRequestException or TimeoutException or OperationCanceledException or JsonException)
+            catch (Exception exception) when (exception is PlaywrightException or HttpRequestException or TimeoutException or OperationCanceledException or JsonException or InvalidOperationException)
             {
                 // Exception messages may contain HTTP credentials; expose only owned IDs.
                 failed.Add(id);

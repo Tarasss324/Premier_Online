@@ -1,14 +1,16 @@
 using System.Globalization;
+using static Microsoft.Playwright.Assertions;
 using Microsoft.Playwright;
 using TestProject.Action;
 using TestProject.Components;
+using TestProject.Config;
 using TestProject.TestData;
 
 namespace TestProject.Pages;
 
 public sealed class PracticeFormPage(IPage page, Clicker click)
 {
-    public const string Url = "https://demoqa.com/automation-practice-form";
+    public static string Url => SiteCatalog.FixedUri("DemoQA").AbsoluteUri;
     public PracticeFormComponent Form { get; } = new(page);
 
     public async Task OpenAsync()
@@ -66,6 +68,10 @@ public sealed class PracticeFormPage(IPage page, Clicker click)
         await Form.YearSelect.SelectOptionAsync(date.Year.ToString(CultureInfo.InvariantCulture));
         await Form.MonthSelect.SelectOptionAsync((date.Month - 1).ToString(CultureInfo.InvariantCulture));
         await click.ClickAsync(Form.Day(date.Day), $"Birth day: {date:yyyy-MM-dd}");
+        // Datepicker asynchronously restores focus after a day is selected. Starting
+        // Subjects before that restoration loses its query when the date input steals focus.
+        await Expect(Form.Calendar).ToBeHiddenAsync();
+        await Expect(Form.DateOfBirth).ToBeFocusedAsync();
     }
 
     public async Task SelectStateAsync(string state)

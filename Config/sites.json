@@ -1,0 +1,65 @@
+{
+  "Premier": {
+    "Suites": [
+      "All",
+      "Smoke",
+      "Regression",
+      "UI"
+    ],
+    "RequiredSettings": [
+      "TEST_USER_EMAIL",
+      "TEST_USER_PASSWORD"
+    ],
+    "RequiresOperations": true,
+    "RequiresBrowser": true,
+    "ProductionUrl": "https://www.premieronline.com"
+  },
+  "WordPress": {
+    "Suites": [
+      "All",
+      "Regression",
+      "API"
+    ],
+    "RequiredSettings": [
+      "WP_USER",
+      "WP_APP_PASSWORD"
+    ],
+    "RequiresOperations": true,
+    "RequiresBrowser": false,
+    "Url": "https://dev.emeli.in.ua/wp-json/wp/v2/"
+  },
+  "DemoQA": {
+    "Suites": [
+      "All",
+      "Regression",
+      "UI"
+    ],
+    "RequiredSettings": [],
+    "RequiresOperations": false,
+    "RequiresBrowser": true,
+    "Url": "https://demoqa.com/automation-practice-form"
+  },
+  "Finmore": {
+    "Suites": [
+      "All",
+      "Smoke",
+      "Regression",
+      "UI",
+      "E2E"
+    ],
+    "RequiredSettings": [
+      "FINMORE_USER_EMAIL",
+      "FINMORE_USER_PASSWORD"
+    ],
+    "AdditionalSettings": {
+      "FINMORE_ABSENT_EMAIL": [
+        "All",
+        "Regression",
+        "UI"
+      ]
+    },
+    "RequiresOperations": true,
+    "RequiresBrowser": true,
+    "Url": "https://finmore.netlify.app/"
+  }
+}

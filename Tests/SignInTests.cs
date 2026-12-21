@@ -47,7 +47,7 @@ public class SignInTests : UiTestBase
     {
         var credentials = await TestCredentials.LoadAsync();
         await SignIn.OpenAsync();
-        await Click.FillAsync(SignIn.Form.Email, credentials.Email, "Email");
+        await Click.FillAsync(SignIn.Form.Email, credentials.Email, "Email", isSensitive: true);
         await Click.FillAsync(
             SignIn.Form.Password,
             credentials.Password,
