@@ -36,7 +36,7 @@ on:
         type: boolean
         default: true
       allow_operations:
-        description: 'Required for Premier / WordPress / Finmore operations (not DemoQA)'
+        description: 'Required for Premier / WordPress operations (not DemoQA / Finmore demos)'
         type: boolean
         default: false
       allow_production:

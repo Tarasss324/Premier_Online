@@ -35,7 +35,7 @@ try {
         $plan.NeedsBrowser = $true
     }
     if ($PlanOnly) { $plan | ConvertTo-Json -Depth 4; exit 0 }
-    if ($manual -and $plan.NeedsOperations -and -not $AllowOperations) { throw 'Live suites require explicit AllowOperations for approved logins and owned test-data changes.' }
+    if ($manual -and $plan.NeedsOperations -and -not $AllowOperations) { throw "Selected target=$Target suite=$Suite includes Premier or WordPress operations. In Run workflow enable 'allow_operations', or pass -AllowOperations locally. DemoQA and the approved fixed Finmore demo do not require this checkbox." }
     if ($plan.NeedsPremier -and $Environment -eq 'PROD' -and -not $AllowProduction) { throw 'PROD requires explicit AllowProduction.' }
     if ($plan.NeedsPremier -and $Environment -notin @('STAGE', 'PROD')) { throw 'Premier requires STAGE or explicitly enabled PROD.' }
 
@@ -62,10 +62,11 @@ try {
         else {
             $stageUrl = if ($env:PREMIER_STAGE_URL) { $env:PREMIER_STAGE_URL } elseif (-not $isCi) { $env:BASE_URL } else { $null }
             $uri = $null
-            if (-not [Uri]::TryCreate($stageUrl, [UriKind]::Absolute, [ref]$uri) -or
+            if ([string]::IsNullOrWhiteSpace($stageUrl) -or
+                -not [Uri]::TryCreate([string]$stageUrl, [UriKind]::Absolute, [ref]$uri) -or
                 $uri.Scheme -ne 'https' -or $uri.UserInfo -or $uri.Query -or $uri.Fragment -or
                 $uri.Host -in $policy.ProductionHosts -or $uri.Host -notin $policy.AllowedHosts.stage) {
-                throw 'Premier STAGE must have an approved HTTPS non-production URL in the stage allowlist.'
+                throw 'Premier STAGE requires PREMIER_STAGE_URL with an approved HTTPS non-production host listed in Config/environments.json. Production URLs are not accepted as STAGE.'
             }
             $env:BASE_URL = $uri.AbsoluteUri
         }

@@ -53,7 +53,7 @@ public sealed class RunPlanTests
 
     [TestCase("DemoQA", false)]
     [TestCase("WordPress", true)]
-    [TestCase("Finmore", true)]
+    [TestCase("Finmore", false)]
     [TestCase("Premier", true)]
     [TestCase("All", true)]
     public async Task OperationsConfirmationIsRequiredOnlyForSelectedPersistentSystemsAsync(string target, bool required)
@@ -111,6 +111,30 @@ public sealed class RunPlanTests
             RunnerEnvironment("workflow_dispatch"));
         Assert.That(result.Exit, Is.Zero, result.Error);
         Assert.That(result.Output, Does.Contain("Validated: target=DemoQA"));
+    }
+
+    [Test]
+    public async Task ApprovedFinmoreDemoPassesPolicyWithoutOperationsCheckboxAsync()
+    {
+        var values = RunnerEnvironment("workflow_dispatch");
+        values["FINMORE_USER_EMAIL"] = "approved-profile@example.test";
+        values["FINMORE_USER_PASSWORD"] = "synthetic-fixture-value";
+        values["FINMORE_ABSENT_EMAIL"] = "absent@example.test";
+        var result = await RunAsync("& $env:QA_RUNNER -Target Finmore -Suite All -Environment STAGE -ValidateOnly -CheckCredentials; exit $LASTEXITCODE", values);
+        Assert.That(result.Exit, Is.Zero, result.Error);
+        Assert.That(result.Output, Does.Contain("Validated: target=Finmore"));
+        Assert.That(result.Output, Does.Not.Contain("synthetic-fixture-value"));
+    }
+
+    [Test]
+    public async Task MissingPremierStageUrlReportsConfigurationErrorInsteadOfUriOverloadFailureAsync()
+    {
+        var values = RunnerEnvironment("workflow_dispatch");
+        values["PREMIER_STAGE_URL"] = null; values["BASE_URL"] = null;
+        var result = await RunAsync("& $env:QA_RUNNER -Target Premier -Suite All -Environment STAGE -AllowOperations -ValidateOnly", values);
+        Assert.That(result.Exit, Is.Not.Zero);
+        Assert.That(result.Error, Does.Contain("Premier STAGE requires PREMIER_STAGE_URL"));
+        Assert.That(result.Error, Does.Not.Contain("Cannot convert argument"));
     }
 
     [Test]

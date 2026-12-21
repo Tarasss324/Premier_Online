@@ -117,3 +117,6 @@
 Workflow завантажує html-report-<run>-<attempt>-<job>-<target>-<browser> з index.html замість TRX artifact. Summary залишається окремим; внутрішній TRX залишається джерелом результатів. Download Report у Telegram використовує REPORT_ARTIFACT_URL цього HTML artifact; старий TRX_ARTIFACT_URL підтримано для сумісності локальних клієнтів. Структура повідомлення не змінена. Публікація Pages не налаштовувалася: завантажити ZIP → розпакувати → відкрити index.html у браузері.
 
 Перевірка: build обох проєктів успішний; 54 основні Unit та 74 reporter тести Passed. Наскрізний локальний запуск через Invoke-Tests.ps1 з suite=Unit: **128 Passed**, Incomplete=False; це Unit, не live DemoQA. Готовий HTML: `results/local/20261221-094551-4d4a71e9-DemoQA-chromium/report/index.html`. Actionlint і diff --check пройшли. Зовнішні сайт-тести, новий GitHub workflow та реальне Telegram-повідомлення в цьому виправленні не запускалися. Commit/push потребують наступної явної команди.
+
+
+Оновлення після перевірки Finmore #20: повторне operations-підтвердження прибрано для вже погодженого локального демо Finmore; Premier/WordPress захист збережено. Виправлено відмову Uri.TryCreate при відсутньому Premier STAGE URL. Актуальні параметри та 148 preflight-перевірок: [configuration-check-2026-12-21.md](../verification/configuration-check-2026-12-21.md).

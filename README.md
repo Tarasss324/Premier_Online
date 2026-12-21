@@ -134,7 +134,7 @@ dotnet test tools/TestReporting.Tests/TestReporting.Tests.csproj
 - `target=All, suite=All` запускає основний проєкт без `--filter`; API не дублюється для кожного браузера. Існуючі Explicit-кейси автоматично не вмикаються. Тести репортера виконуються окремо та також включаються у фактичні підсумки як Unit.
 - Suite-фільтри використовують NUnit-категорії; browser та workers передаються runner як `Playwright.BrowserName` та `NUnit.NumberOfTestWorkers`. Finmore залишається NonParallelizable. Погоджені бізнес-очікування не змінені.
 
-Для Premier, WordPress і Finmore потрібен ручний `allow_operations=true`; DemoQA з синтетичними формами не потребує цього прапорця: входи й операції лише з дозволеними власними тестовими даними. Для Premier на чинному production потрібні **обидва** `environment=PROD` та `allow_production=true`. Це ручний виняток за уточненням користувача; PR/push ніколи не вмикають production. Стандартна PROD-реєстрація залишається Explicit через CAPTCHA.
+Для Premier і WordPress потрібен ручний `allow_operations=true`; погоджені демо DemoQA та Finmore не потребують цього прапорця: входи й операції лише з дозволеними власними тестовими даними. Для Premier на чинному production потрібні **обидва** `environment=PROD` та `allow_production=true`. Це ручний виняток за уточненням користувача; PR/push ніколи не вмикають production. Стандартна PROD-реєстрація залишається Explicit через CAPTCHA.
 
 STAGE не підміняється production. Для нього встановіть repository/environment variable `PREMIER_STAGE_URL` та додайте його реальний непродуктивний host у stage allowlist `Config/environments.json`. Наявний `.env.stage` із production URL не є готовим STAGE. Для API/E2E-only suite Premier URL не потрібен.
 
@@ -151,6 +151,8 @@ STAGE не підміняється production. Для нього встанов
 Відсутні обов’язкові дані live-suite зупиняють preflight, не створюють зелений порожній прогін. Назва environment у ручному запуску визначає Premier; WordPress і Finmore зберігають власні тестові цілі. Значення секретів не додавайте в YAML чи команди, що друкуються.
 
 ### Ручний запуск із GitHub
+
+Для Finmore/DemoQA додатковий `allow_operations` не потрібен; для Premier/WordPress потрібен. Повна таблиця робочих конфігурацій і перевірені причини відмов: [configuration-check-2026-12-21.md](docs/verification/configuration-check-2026-12-21.md).
 
 Після публікації workflow у default branch: **GitHub → Actions → Автотести → Run workflow → main**. Виберіть target/suite/environment/browser, за потреби workers; прапорець **Send report to Telegram** початково увімкнений. Для live-сценаріїв підтвердьте наявні операційні дозволи, потім натисніть **Run workflow**.
 

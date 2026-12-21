@@ -58,7 +58,7 @@
         "UI"
       ]
     },
-    "RequiresOperations": true,
+    "RequiresOperations": false,
     "RequiresBrowser": true,
     "Url": "https://finmore.netlify.app/"
   }
