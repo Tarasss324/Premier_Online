@@ -21,10 +21,6 @@ on:
         type: choice
         options: ['1', '2', '4']
         default: '1'
-      send_telegram:
-        description: 'Send report to Telegram'
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -106,7 +102,7 @@ jobs:
         run: ./tools/ci/Invoke-Tests.ps1 -ValidateOnly -CheckCredentials -CheckConnectivity
       - name: PR notification policy
         if: github.event_name == 'pull_request'
-        run: echo 'Telegram is intentionally skipped for PRs; no notification secrets are provided.'
+        run: echo 'PR tests receive no site secrets; Telegram uses a separate job with trusted reporter code.'
       - uses: actions/setup-dotnet@v4
         id: sdk
         with:
@@ -243,11 +239,8 @@ jobs:
 
   telegram:
     needs: [prepare, tests]
-    # No PR code is executed with Telegram secrets. Protect CI/STAGE/PROD environments.
-    if: >-
-      always() && github.event_name != 'pull_request' &&
-      (github.event_name != 'workflow_dispatch' || inputs.send_telegram) &&
-      github.ref_name == github.event.repository.default_branch && github.actor != 'dependabot[bot]'
+    # Every run attempts notification. Never execute source-branch/PR code with Telegram secrets.
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -255,7 +248,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
@@ -271,7 +264,7 @@ jobs:
           artifact-ids: ${{ needs.tests.outputs.summary_id }}
           path: ${{ runner.temp }}/telegram-summary
       - name: Notify once, including build/test/report failure
-        if: ${{ always() && steps.build.outcome == 'success' }}
+        if: always()
         timeout-minutes: 1
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

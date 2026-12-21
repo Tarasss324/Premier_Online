@@ -98,7 +98,7 @@ dotnet test tools/TestReporting.Tests/TestReporting.Tests.csproj
 
 ### GitHub Actions і готові профілі
 
-**Actions → Автотести → Run workflow → main → profile**. Виберіть готовий профіль, browser, workers і за потреби вимкніть `send_telegram`. Default — Unit. Окремих target/suite/environment та operations/production checkbox більше немає.
+**Actions → Автотести → Run workflow → main → profile**. Виберіть готовий профіль, browser і workers; Telegram-сповіщення виконується автоматично. Default — Unit. Окремих target/suite/environment та operations/production checkbox більше немає.
 
 Профілі визначено у [Config/run-profiles.json](Config/run-profiles.json), цільові URL й категорії — у [Config/sites.json](Config/sites.json). Малий job `prepare` без секретів визначає профіль і GitHub Environment, після чого `tests` виконує ранню перевірку тільки потрібних credentials, build/test/report. Unit використовує GitHub Environment CI, site-профілі — існуючий STAGE для scope секретів. Фактичні цілі: WordPress DEV, DemoQA/Finmore DEMO. Назва GitHub Environment не перенаправляє сайт.
 
@@ -132,7 +132,7 @@ Raw console та failure snapshots залишаються у тимчасово�
 
 Workflow задає `REPORT_PROFILE=trx`: точний шаблон Framework Architect v1.1 із SUCCESS/WARNING/FAILED/CANCELLED, п’ятьма лічильниками, 10 сегментами, датою Europe/Kyiv та фактичними UI/API/E2E/Unit. Тестові помилки, build/runner/report/upload failure і cancellation не приховуються. Якщо adapter позначає NUnit Ignore/Explicit як NotExecuted, це явно пояснюється без вигаданого розподілу.
 
-Дві URL-кнопки в окремих рядках: **📥 Download Report** → реальний HTML artifact-url, **🔗 GitHub Actions** → run URL. Без артефакту — **Report unavailable**, без фальшивого download URL. Одне повідомлення після довіреного push/manual; для manual — лише якщо `send_telegram=true`. Автоматичні запуски зберігають попередню політику незалежно від цього ручного прапорця. PR і Dependabot не отримують секретів сповіщень. Відсутні Telegram secrets або помилка доставки позначають окрему помилку job.
+Дві URL-кнопки в окремих рядках: **📥 Download Report** → реальний HTML artifact-url, **🔗 GitHub Actions** → run URL. Без артефакту — **Report unavailable**, без фальшивого download URL. Окремий Telegram job з `if: always()` намагається надіслати одне повідомлення після кожного запуску: manual, push або PR, незалежно від гілки, actor і результату тестів. Перемикач `send_telegram` видалено. Репортер checkout виконується з default branch; PR/source-branch код та artifacts не виконуються з Telegram-секретами. Відсутні Telegram secrets або помилка доставки позначають окрему помилку job.
 
 Локальний перегляд без надсилання:
 
@@ -164,4 +164,4 @@ python3 scripts/test-quality-gate.py
 
 [Контракт gate](docs/architecture/quality-gate.md): JSON/summary і окремі локальні logs/TRX, статуси Q1–Q7, exit codes та часткові phases. Автоматизований Passing не означає погодження ручного coverage/stability/review. [Benchmark-план](docs/architecture/ai-infrastructure-benchmark.md) ще не є виміряною економією.
 
-Усі профілі з `Config/run-profiles.json` дозволено запускати вручну також із feature-гілок. Site-профілі проходять той самий credentials/connectivity preflight й отримують лише потрібні secrets із відповідного GitHub Environment; Unit не отримує site secrets. Налаштовані GitHub Environment approvals/branch rules продовжують діяти. Telegram поза default branch не запускається незалежно від `send_telegram`.
+Усі профілі з `Config/run-profiles.json` дозволено запускати вручну також із feature-гілок. Site-профілі проходять той самий credentials/connectivity preflight й отримують лише потрібні secrets із відповідного GitHub Environment; Unit не отримує site secrets. Налаштовані GitHub Environment approvals/branch rules продовжують діяти. Telegram job запускається для всіх гілок і результатів; потрібні доступні Telegram secrets, runner і репортер. Fork/Dependabot PR можуть не отримати repository secrets від GitHub: це явна помилка доставки, не мовчазний пропуск job.

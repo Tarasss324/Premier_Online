@@ -10,7 +10,7 @@ shared_dependencies: [tools/TestReporting/RunNotification.cs, tools/TestReportin
 ---
 # Погоджений HTML/Telegram reporting
 
-Надсилай одне повідомлення після дозволеного workflow, незалежно від success/failure, якщо runner і секрети доступні. Telegram Bot API sendMessage, GitHub Secrets TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (або наявні назви). Не показуй секрети, повні логи чи конфіденційні дані.
+Після кожного workflow, незалежно від гілки, event, actor і результату, Telegram job та notify step мають always(); перемикача send_telegram немає (AI-DEC-008). Надсилай одне повідомлення, якщо runner, репортер, мережа й секрети доступні. Reporter checkout — default branch, без виконання PR-коду із secrets. Telegram Bot API sendMessage, GitHub Secrets TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (або наявні назви). Не показуй секрети, повні логи чи конфіденційні дані.
 
 Збережи погоджений користувачем формат Premier Online Tests: та сама послідовність блоків, англомовні назви, emoji, жирні заголовки, числові показники, 10-сегментний індикатор, роздільники й дві окремі URL-кнопки. Не замінюй його спрощеним шаблоном. Назва та значення динамічні для кожного проєкту/запуску.
 

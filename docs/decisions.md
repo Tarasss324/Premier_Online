@@ -24,4 +24,6 @@ shared_dependencies: [TestProject.csproj, tools/ci/Test-RunPlan.psm1]
 
 | AI-DEC-007 | Approved | За прямим уточненням користувача ручний запуск із feature-гілок дозволено для всіх наявних профілів, а не лише Unit. Збережено credentials/connectivity preflight, профільні environment secrets та перевірки дозволених URL/операцій. GitHub Environment protections не змінюються; Telegram залишається default-branch-only. Замінює AI-DEC-006. |
 
+| AI-DEC-008 | Approved | На прямий запит користувача Telegram job/notify step виконують always(), без branch/event/actor/send_telegram фільтрів. Формат не змінюється. Для захисту secrets репортер завантажується з default branch; PR-код не виконується в notification job. Змінює лише Telegram-частину AI-DEC-007. Недоступні secrets/runner/мережа залишаються фізичними обмеженнями доставки. |
+
 Не переносити approval сценарію на операційний дозвіл. Зовнішні workflows/Telegram/production, нові бізнес-сценарії та дорогі benchmark-прогони цим впровадженням не дозволені. Фактичний remote CI потребує окремої перевірки.
