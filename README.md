@@ -119,6 +119,9 @@ pwsh -NoProfile -File tools/ci/Invoke-Tests.ps1 -Profile WordPress-All
 
 ### HTML-звіт та діагностика CI
 
+Для всіх профілів ранній збій credentials/connectivity/SDK/build/browser також формує HTML і summary без SDK/TRX. Такий звіт явно позначає, що тести не запускалися, і містить лише безпечну причину. Upload перевіряє наявність файлів; Telegram показує reason/key names, а primary failure зберігається. [Перевірки та налаштування credentials](docs/verification/early-failures-2026-12-21.md).
+
+
 Сирий стандартний TRX є джерелом фактичних outcomes, тривалостей та лічильників. Команда наявного репортера `workflow-report RAW_PATH OUTPUT_PATH` формує summary та автономний **index.html** із результатів очищених стандартних TRX. З публікаційних копій вилучені Output/ErrorInfo, screenshots/attachments, значення аргументів, machine/user paths; ID, outcomes, timings та counters зберігаються. Службові назви варіантів нормалізовано. Це не приховує падіння тестів.
 
 Артефакт `html-report-<run>-<attempt>-<job>-<profile>-<browser>` містить `index.html`. Завантажте ZIP у розділі Artifacts запуску, розпакуйте й відкрийте `index.html` у браузері. Усі стилі та скрипти вбудовані; сервер не потрібен. Окремий `summary-...` містить Markdown і `telegram-summary.json`. Зберігання — 14 днів у межах repository policy. Завантаження потребує відповідних прав GitHub; посилання перестає діяти після видалення/expiry. Після failure виконується `always()` upload; cancellation/втрата runner можуть не дати його завершити.

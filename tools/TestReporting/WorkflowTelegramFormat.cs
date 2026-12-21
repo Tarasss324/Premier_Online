@@ -60,6 +60,21 @@ internal static class WorkflowTelegramFormat
         for (var i = 0; i < 5; i++)
             text.AppendLine($"{icons[i]} <b>{(valid ? counts[i].ToString(CultureInfo.InvariantCulture) : "—")}</b> {labels[i]} · {(valid && stats!.Total > 0 ? Number(100.0 * counts[i] / stats.Total) + "%" : "—")}");
         if (!valid || run!.Incomplete) text.AppendLine("\nIncomplete results; unavailable reports are not counted as passed.");
+        var blocked = env("BLOCKED_REASON") switch
+        {
+            "credentials" => "Required settings are unavailable.",
+            "connectivity" => "The public endpoint is unavailable.",
+            "configuration" => "Profile configuration could not be validated.",
+            "sdk" => "SDK setup failed.", "build" => "Restore/build failed.",
+            "browser" => "Browser installation failed.", "report" => "Reliable report generation failed.", _ => null
+        };
+        if (blocked is not null)
+        {
+            text.AppendLine("\nExecution blocked: " + blocked);
+            string[] allowedKeys = ["WP_USER", "WP_APP_PASSWORD", "FINMORE_USER_EMAIL", "FINMORE_USER_PASSWORD", "FINMORE_ABSENT_EMAIL"];
+            var missing = (env("MISSING_SETTINGS") ?? "").Split(',').Where(allowedKeys.Contains).Distinct().ToArray();
+            if (missing.Length > 0) text.AppendLine("Missing settings: " + Safe(string.Join(", ", missing), 250));
+        }
         if (valid && stats!.NotExecuted > 0) text.AppendLine("\nNot Executed is the TRX outcome; the adapter may include NUnit ignored/explicit tests.");
         if (valid && stats!.Other > 0) text.AppendLine("\nOther outcomes cannot be assigned to the five categories: " + stats.Other);
         text.AppendLine($"\n{Divider}\n\n⚙️ <b>Run Information</b>\n");

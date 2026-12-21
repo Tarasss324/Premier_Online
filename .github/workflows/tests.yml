@@ -67,6 +67,8 @@ jobs:
       summary_id: ${{ steps.summary.outputs.artifact-id }}
       report_url: ${{ steps.html_report.outputs.artifact-url }}
       started_at: ${{ steps.started.outputs.at }}
+      blocked_reason: ${{ steps.blocked_report.outputs.reason }}
+      missing_settings: ${{ steps.blocked_report.outputs.missing_settings }}
     env:
       INPUT_PROFILE: ${{ inputs.profile || 'Unit' }}
       INPUT_BROWSER: ${{ inputs.browser || 'chromium' }}
@@ -95,6 +97,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
         shell: pwsh
         env:
+          PREFLIGHT_STATUS_PATH: ${{ env.RAW_RESULTS }}/preflight.json
           WP_USER: ${{ inputs.profile == 'WordPress-All' && secrets.WP_USER || '' }}
           WP_APP_PASSWORD: ${{ inputs.profile == 'WordPress-All' && secrets.WP_APP_PASSWORD || '' }}
           FINMORE_USER_EMAIL: ${{ startsWith(inputs.profile, 'Finmore-') && secrets.FINMORE_USER_EMAIL || '' }}
@@ -105,6 +108,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: echo 'Telegram is intentionally skipped for PRs; no notification secrets are provided.'
       - uses: actions/setup-dotnet@v4
+        id: sdk
         with:
           dotnet-version: '10.0.x'
       - name: Build tests and existing reporter
@@ -115,6 +119,7 @@ jobs:
           dotnet restore tools/TestReporting.Tests/TestReporting.Tests.csproj
           dotnet build tools/TestReporting.Tests/TestReporting.Tests.csproj --no-restore
       - name: Install selected browser
+        id: browser
         if: needs.prepare.outputs.needs_browser == 'true'
         shell: pwsh
         run: '& ./bin/Debug/net10.0/playwright.ps1 install --with-deps $env:INPUT_BROWSER'
@@ -136,7 +141,7 @@ jobs:
         run: ./tools/ci/Invoke-Tests.ps1
       - name: Reporter regression tests
         id: reporter_tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome != 'failure' }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "$env:RAW_RESULTS/reporter" | Out-Null
@@ -146,7 +151,7 @@ jobs:
           exit $code
       - name: Summarize actual results and generate safe HTML report
         id: report
-        if: ${{ always() && steps.build.outcome == 'success' }}
+        if: ${{ always() && steps.build.outcome == 'success' && steps.browser.outcome != 'failure' }}
         timeout-minutes: 2
         env:
           SUITE_OUTCOME: ${{ github.event_name == 'workflow_dispatch' && steps.live.outcome || steps.safe.outcome }}
@@ -154,9 +159,34 @@ jobs:
           TEST_RUN_STARTED_AT: ${{ steps.started.outputs.at }}
         shell: pwsh
         run: dotnet run --no-build --project tools/TestReporting/TestReporting.csproj -- workflow-report "$env:RAW_RESULTS" "$env:PUBLIC_RESULTS"
+      - name: Report blocked or unavailable execution without SDK
+        id: blocked_report
+        if: ${{ always() && steps.paths.outcome == 'success' }}
+        shell: pwsh
+        env:
+          CREDENTIALS_OUTCOME: ${{ steps.credentials.outcome }}
+          SDK_OUTCOME: ${{ steps.sdk.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          BROWSER_OUTCOME: ${{ steps.browser.outcome }}
+          SUITE_OUTCOME: ${{ github.event_name == 'workflow_dispatch' && steps.live.outcome || steps.safe.outcome }}
+          REPORTER_OUTCOME: ${{ steps.reporter_tests.outcome }}
+          PREFLIGHT_STATUS_PATH: ${{ env.RAW_RESULTS }}/preflight.json
+          TEST_RUN_STARTED_AT: ${{ steps.started.outputs.at }}
+        run: |
+          # Preserve real/partial reports if the normal generator produced them.
+          if (!(Test-Path "$env:PUBLIC_RESULTS/index.html") -and !(Test-Path "$env:PUBLIC_RESULTS/telegram-summary.json")) {
+            ./tools/ci/Write-BlockedReport.ps1 -OutputDirectory $env:PUBLIC_RESULTS
+          }
+      - name: Check available report files
+        id: available
+        if: ${{ always() && steps.paths.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          "html=$((Test-Path "$env:PUBLIC_RESULTS/index.html").ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "summary=$((Test-Path "$env:PUBLIC_RESULTS/telegram-summary.json").ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
       - name: Upload HTML report (download and open index.html in browser)
         id: html_report
-        if: ${{ always() && steps.paths.outcome == 'success' }}
+        if: ${{ always() && steps.available.outputs.html == 'true' }}
         timeout-minutes: 2
         uses: actions/upload-artifact@v4
         with:
@@ -166,7 +196,7 @@ jobs:
           retention-days: 14
       - name: Upload summary
         id: summary
-        if: ${{ always() && steps.paths.outcome == 'success' }}
+        if: ${{ always() && steps.available.outputs.summary == 'true' }}
         timeout-minutes: 2
         uses: actions/upload-artifact@v4
         with:
@@ -242,6 +272,8 @@ jobs:
           REPORT_ARTIFACT_URL: ${{ needs.tests.outputs.report_url }}
           TEST_JOB_RESULT: ${{ needs.prepare.result != 'success' && needs.prepare.result || needs.tests.result }}
           REPORT_DOWNLOAD_RESULT: ${{ steps.download.outcome }}
+          BLOCKED_REASON: ${{ needs.tests.outputs.blocked_reason }}
+          MISSING_SETTINGS: ${{ needs.tests.outputs.missing_settings }}
           TEST_RUN_STARTED_AT: ${{ needs.tests.outputs.started_at }}
           TARGET_ENVIRONMENT: ${{ needs.prepare.outputs.target_environment }}
         run: dotnet run --no-build --project tools/TestReporting/TestReporting.csproj -- telegram

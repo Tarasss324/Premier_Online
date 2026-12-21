@@ -219,11 +219,76 @@ public sealed class RunPlanTests
         if (!succeeds) Assert.That(result.Error, Does.Contain("Connectivity failed for profile=WordPress-All"));
     }
 
+    [TestCase("WordPress-All", "WP_USER,WP_APP_PASSWORD")]
+    [TestCase("Finmore-All", "FINMORE_USER_EMAIL,FINMORE_USER_PASSWORD,FINMORE_ABSENT_EMAIL")]
+    [TestCase("Finmore-Smoke", "FINMORE_USER_EMAIL,FINMORE_USER_PASSWORD")]
+    [TestCase("Finmore-UI", "FINMORE_USER_EMAIL,FINMORE_USER_PASSWORD,FINMORE_ABSENT_EMAIL")]
+    [TestCase("Finmore-E2E", "FINMORE_USER_EMAIL,FINMORE_USER_PASSWORD")]
+    public async Task MissingSettingsPersistOnlySafeNamesForEveryCredentialProfileAsync(string profile, string expected)
+    {
+        var root = Directory.CreateTempSubdirectory("preflight-status-").FullName;
+        try
+        {
+            var path = Path.Combine(root, "status.json");
+            var values = RunnerEnvironment("workflow_dispatch");
+            values["QA_PROFILE"] = profile; values["PREFLIGHT_STATUS_PATH"] = path;
+            foreach (var key in new[] { "WP_USER", "WP_APP_PASSWORD", "FINMORE_USER_EMAIL", "FINMORE_USER_PASSWORD", "FINMORE_ABSENT_EMAIL" }) values[key] = null;
+            var result = await RunAsync("& $env:QA_RUNNER -Profile $env:QA_PROFILE -ValidateOnly -CheckCredentials", values);
+            Assert.That(result.Exit, Is.Not.Zero);
+            using var json = JsonDocument.Parse(await File.ReadAllTextAsync(path));
+            Assert.That(json.RootElement.GetProperty("stage").GetString(), Is.EqualTo("credentials"));
+            Assert.That(json.RootElement.GetProperty("missingSettings").EnumerateArray().Select(x => x.GetString()), Is.EqualTo(expected.Split(',')));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestCase("configuration"), TestCase("credentials"), TestCase("connectivity")]
+    [TestCase("sdk"), TestCase("build"), TestCase("browser"), TestCase("report")]
+    public async Task BlockedReportNeedsNoSdkOrTrxAndNeverInventsTestResultsAsync(string stage)
+    {
+        var root = Directory.CreateTempSubdirectory("blocked-report-").FullName;
+        try
+        {
+            var status = Path.Combine(root, "preflight.json");
+            await File.WriteAllTextAsync(status, JsonSerializer.Serialize(new
+            {
+                stage, missingSettings = stage == "credentials"
+                    ? new[] { "FINMORE_USER_EMAIL", "FINMORE_USER_PASSWORD", "synthetic-private-value" }
+                    : new[] { "synthetic-private-value" }
+            }));
+            var values = new Dictionary<string, string?>
+            {
+                ["QA_WRITER"] = Path.Combine(TestConfig.FindProjectDirectory()!, "tools", "ci", "Write-BlockedReport.ps1"),
+                ["QA_OUTPUT"] = root, ["PREFLIGHT_STATUS_PATH"] = status, ["GITHUB_OUTPUT"] = null, ["GITHUB_STEP_SUMMARY"] = null,
+                ["TEST_PROFILE"] = "Finmore-Smoke", ["TEST_RUN_STARTED_AT"] = null,
+                ["CREDENTIALS_OUTCOME"] = stage is "configuration" or "credentials" or "connectivity" ? "failure" : "skipped",
+                ["SDK_OUTCOME"] = stage == "sdk" ? "failure" : "skipped",
+                ["BUILD_OUTCOME"] = stage == "build" ? "failure" : "skipped",
+                ["BROWSER_OUTCOME"] = stage == "browser" ? "failure" : "skipped",
+                ["SUITE_OUTCOME"] = stage == "report" ? "failure" : "skipped",
+                ["REPORTER_OUTCOME"] = "skipped"
+            };
+            var result = await RunAsync("& $env:QA_WRITER -OutputDirectory $env:QA_OUTPUT", values);
+            Assert.That(result.Exit, Is.Zero, result.Error);
+            using var json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(root, "telegram-summary.json")));
+            Assert.That(json.RootElement.GetProperty("Incomplete").GetBoolean(), Is.True);
+            Assert.That(json.RootElement.GetProperty("Statistics").GetProperty("Total").GetInt32(), Is.Zero);
+            Assert.That(json.RootElement.GetProperty("Failures").GetArrayLength(), Is.Zero);
+            var html = await File.ReadAllTextAsync(Path.Combine(root, "index.html"));
+            Assert.That(html, Does.Contain("Finmore-Smoke").And.Not.Contain("synthetic-private-value").And.Not.Contain("$script_hash"));
+            Assert.That(html, Does.Contain(stage == "report" ? "Достовірні результати недоступні" : "Тести не запускалися"));
+            Assert.That(html, Does.Not.Contain("class=\"test\""));
+            Assert.That(File.Exists(Path.Combine(root, "report.md")), Is.True);
+            Assert.That(File.Exists(Path.Combine(root, "diagnostics.log")), Is.True);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     private static Dictionary<string, string?> RunnerEnvironment(string eventName) => new()
     {
         ["QA_RUNNER"] = Path.Combine(TestConfig.FindProjectDirectory()!, "tools", "ci", "Invoke-Tests.ps1"),
         ["GITHUB_EVENT_NAME"] = eventName, ["GITHUB_REF_NAME"] = "main", ["DEFAULT_BRANCH"] = "main",
-        ["GITHUB_OUTPUT"] = null, ["INPUT_PROFILE"] = null, ["INPUT_BROWSER"] = "chromium", ["INPUT_WORKERS"] = "1"
+        ["GITHUB_OUTPUT"] = null, ["PREFLIGHT_STATUS_PATH"] = null, ["INPUT_PROFILE"] = null, ["INPUT_BROWSER"] = "chromium", ["INPUT_WORKERS"] = "1"
     };
 
     private static Task<(int Exit, string Output, string Error)> PlanAsync(string target, string suite) =>

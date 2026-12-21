@@ -98,6 +98,18 @@ public sealed class WorkflowReportingTests
         Assert.That(diagnostics, Does.Not.Contain("PRIVATE-VALUE"));
     }
 
+    [TestCase("credentials"), TestCase("connectivity"), TestCase("sdk"), TestCase("build"), TestCase("browser"), TestCase("report")]
+    public void BlockedExecutionNotificationKeepsFailureAndOnlyAllowedSettingNames(string reason)
+    {
+        env["TEST_JOB_RESULT"] = "failure"; env["BLOCKED_REASON"] = reason;
+        env["MISSING_SETTINGS"] = "FINMORE_USER_EMAIL,synthetic-private-value,FINMORE_USER_PASSWORD=synthetic-private-value";
+        var run = new RunNotification(new(0, 0, 0, 0, 0, 0, 0), true, null, null, null, "Linux", [], [], [], null);
+        var message = WorkflowTelegramFormat.Build(run, env.GetValueOrDefault);
+        Assert.That(message.Text, Does.Contain("FAILED").And.Contain("Execution blocked:"));
+        Assert.That(message.Text, Does.Contain("FINMORE_USER_EMAIL").And.Not.Contain("synthetic-private-value"));
+        Assert.That(message.Text, Does.Not.Contain("Failed Tests"));
+    }
+
     [Test]
     public void MissingTrxRetainsAvailableResultsAndFailsReporting()
     {

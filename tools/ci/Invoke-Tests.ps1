@@ -7,6 +7,8 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Test-RunPlan.psm1') -Force
 $projectRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 Push-Location $projectRoot
+$preflightStage = 'configuration'
+$missing = @()
 try {
     $eventName = $env:GITHUB_EVENT_NAME
     $isCi = -not [string]::IsNullOrEmpty($eventName)
@@ -41,10 +43,12 @@ try {
     if (-not $isCi) {
         Import-LocalTestSettings -Keys @($plan.RequiredSettings) -Files @(Join-Path $projectRoot '.env') -AssemblyDirectory (Join-Path $projectRoot 'bin/Debug/net10.0')
     }
+    $preflightStage = 'credentials'
     if (-not $ValidateOnly -or $CheckCredentials) {
         $missing = @($plan.RequiredSettings | Where-Object { [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($_)) })
         if ($missing.Count) { throw ('Missing selected-suite settings: ' + ($missing -join ', ')) }
     }
+    $preflightStage = 'connectivity'
     if (($CheckConnectivity -or (-not $isCi -and -not $ValidateOnly)) -and $plan.Targets.Count -gt 0) {
         $sites = Get-Content Config/sites.json -Raw | ConvertFrom-Json -AsHashtable
         $endpoint = [Uri]$sites[$Target].Url
@@ -106,5 +110,19 @@ try {
     if ($suiteCode -ne 0) { exit $suiteCode }
     if ($reporterCode -ne 0) { exit $reporterCode }
     exit $reportCode
+}
+catch {
+    $originalFailure = $_
+    # Only stage and allowlisted key names are persisted; never raw exceptions/values.
+    if ($env:PREFLIGHT_STATUS_PATH) {
+        try {
+            $parent = Split-Path $env:PREFLIGHT_STATUS_PATH -Parent
+            if ($parent) { New-Item -ItemType Directory -Force $parent | Out-Null }
+            $allowed = @('WP_USER','WP_APP_PASSWORD','FINMORE_USER_EMAIL','FINMORE_USER_PASSWORD','FINMORE_ABSENT_EMAIL')
+            @{stage=$preflightStage; missingSettings=@($missing | Where-Object { $_ -in $allowed })} |
+                ConvertTo-Json | Set-Content -LiteralPath $env:PREFLIGHT_STATUS_PATH
+        } catch { Write-Warning 'Safe preflight diagnostic could not be saved; original error retained.' }
+    }
+    throw $originalFailure
 }
 finally { Pop-Location }

@@ -76,3 +76,17 @@ pwsh -NoProfile -File tools/ci/Invoke-Tests.ps1 -Profile WordPress-All -Validate
 Self-review за automation-code-reviewer: бізнес-файли та assertions не змінені; немає додаткових skip/retry. Перевірено source catalog → dropdown → resolver outputs → job Environment → filters/browser → metadata/artifacts. Повторну policy validation у tests job прибрано: browser install використовує output prepare, щоб не дублювати цей вибір. Старі CLI параметри відхиляються явно; PR/push фільтри залишилися безпечними. Scope переданих site secrets обмежений профілем. WordPress approval закріплений за URL, Premier/All не мають ручного profile entry.
 
 Додаткових виправних знахідок у локально перевіреному diff не виявлено. **Remote CI / WordPress auth-CRUD / Finmore auth: Not verified** у цій ревізії. Вони потребують окремої live-перевірки після публікації та готовності справжніх credentials. Незалежний reviewer не залучався.
+
+
+## Діагностика Finmore-E2E #24
+
+Run 50770926947 (467fea2): prepare success; tests зупинено на ранньому credentials preflight. До процесу не надійшли FINMORE_USER_EMAIL та FINMORE_USER_PASSWORD. Це не дозволяє встановити, чи вони відсутні, порожні або недоступні у scope: workflow читає secrets у tests job із GitHub Environment STAGE. Connectivity, build і продуктовий E2E не виконувались. Telegram success підтверджує доставку сповіщення.
+
+Після цього HTML/summary uploads помилково виконалися за умовою paths success, хоча report step був skipped; це додало дві вторинні помилки No files were found. Остаточне спільне виправлення: fallback HTML/summary без SDK для ранніх відмов та upload за фактичною наявністю файлів. Звичайні/часткові звіти не перезаписуються. Деталі й 37 сценаріїв — [early-failures-2026-12-21.md](../verification/early-failures-2026-12-21.md).
+
+Для запуску потрібно налаштувати FINMORE_USER_EMAIL та FINMORE_USER_PASSWORD як Actions Secrets на рівні доступного repository або Environment STAGE. Для Finmore-All/Finmore-UI додатково потрібна variable FINMORE_ABSENT_EMAIL. Значення не слід надсилати в чат; вони мають відповідати погодженому синтетичному демопрофілю. Саме додавання імен без правильних значень не підтверджує успішний вхід.
+
+Цією перевіркою секрети не читали й не змінювали, CI/E2E повторно не запускали. Runtime-код профілів і бізнес-очікування не змінені. Виправлення upload локальне, не закомічене.
+
+
+Поточний стан Finmore prerequisites: користувач підтвердив, що credentials ще не налаштовані. Код зберігає fail-fast та формує blocked report; реальний auth почнеться лише після налаштування відповідних Secrets/Variables. Поточна локальна регресія: 101 основний + 81 reporter Unit = 182 Passed.
