@@ -1,3 +1,16 @@
+---
+schema_version: 1
+approval_status: Approved
+verification_status: UNKNOWN
+last_verified_commit: null
+last_verified_at: null
+verification_scope: "Погоджені очікування збережено; джерела й історичні прогони в тілі, актуальність live UI не перевірено"
+environment: Finmore-DEMO
+application_version: unknown
+external_ttl_days: 14
+sources: [docs/analysis/authentication/product-analysis.md, docs/analysis/authentication/test-cases.md, Tests/Finmore/, Pages/Finmore/, Components/Finmore/]
+shared_dependencies: [TestProject.csproj, tools/ci/Test-RunPlan.psm1]
+---
 # Аналіз функціоналу: авторизація користувача Finmore
 
 Статус: **Погоджено** — обмежений обсяг із явно відкладеними частинами

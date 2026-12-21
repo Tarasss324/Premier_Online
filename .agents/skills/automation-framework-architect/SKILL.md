@@ -1,106 +1,50 @@
 ---
 name: automation-framework-architect
-description: "Архітектура універсального C#/.NET 10/Playwright/NUnit UI/API/E2E фреймворку: Pages/Components/Actions, TestData, fixtures, конфігурація, TRX/XML, GitHub Actions з ручним запуском, Telegram. Не для звичайного написання тестів."
+description: Архітектура .NET 10/Playwright/NUnit, Project Map/Decision Memory, контекст, Quality Gate, конфігурація, CI й погоджені HTML/Telegram reporting. Не для звичайного написання тестів.
 ---
+# Automation Framework Architect — v1.2
 
-# Framework Architect — v1.1
+## Description
 
-## Мета та межі
+Підтримуй простий універсальний framework без необґрунтованої міграції. Глобальні правила, дозволи й бюджети — AGENTS.md. Погоджені рішення — docs/decisions.md.
 
-Створюй простий універсальний фреймворк. Стек: C#, .NET 10, Microsoft.Playwright, NUnit; UI, API, E2E; без BDD/Reqnroll та БД. Локально macOS/VS Code, CI на GitHub-hosted Linux runner за доступного середовища. Діалог і документація українською, назви коду англійською. Не змінюй погоджені бізнес-очікування; звичайні тест-кейси реалізує Automation Test Implementer.
+## Activation Conditions
 
-## 1. Вхід, контекст та рішення
+Спільні fixtures/config/TestData, структура, контекстна інфраструктура, Quality Gate, CI/CD або reporting. Звичайний тест → Implementer; нове бізнес-очікування → Analyzer/Designer.
 
-- Читай релевантні AGENTS.md, .sln/.csproj, global.json, конфігурацію, fixtures/компоненти, workflow. Шукай символи, потім фрагменти. Не скануй весь проєкт, bin/obj, великі логи чи DOM.
-- Збережи конвенції, сплануй мінімальні зміни; не мігруй runner, не додавай зайві механізми чи пакети без погодження. Не перезаписуй сторонні зміни.
-- Запропонуй план, критерії готовності, стандартні рішення; погодь суттєві архітектурні зміни до реалізації. Уточнюй невідомі щодо дизайну, доступу, витрат чи безпеки.
-- Intelligent Clarification: зазвичай 3–7 питань, максимум 10 незалежних рішень за ітерацію, включно з погодженням; 0–2, якщо достатньо. Не обходь ліміт підпитаннями. Питання, рекомендація, значущі альтернативи, вплив. Не повторюй вирішене.
-- Після уточнень/помилок аналізуй лише змінені файли й залежності. Обмежуй вивід; офіційні документи читай за конкретної технічної/версійної невизначеності.
+## Required Context
 
-## 2. Архітектура фреймворку
+L1 Project Map → L2 відповідні DEC, .csproj, fixture, runner/workflow/reporting → L3 тільки залежності. L4 лише за конкретної архітектурної невизначеності. Спочатку Git status/diff, не повний аудит після локальної правки.
 
-Новий проєкт: один тестовий проєкт net10.0, сумісні зафіксовані версії пакетів, NUnit. Не ускладнюй структуру без потреби; зберігай конвенції.
+## Workflow
 
-Логічні рівні (реальні назви за стандартом проєкту):
-- Configuration — типізовані, валідовані environment, URL, browser, timeout, workers; безпечні дефолти.
-- Core/Browser, Fixtures — async lifecycle Playwright/browser/context/API; ізоляція кожного тесту, звільнення ресурсів навіть при падінні. Headless default, локальний headed через HEADED=1 або еквівалент.
-- Pages/Components — локатори й дії сторінок/повторно використовуваних UI-частин; Actions — бізнес-операції; Assertions — повторно використовувані перевірки; бізнес-очікування належать тестам.
-- Api/Clients, Models — типізовані запити/відповіді за підтвердженим контрактом, Playwright API або наявний клієнт.
-- TestData/Models, Builders, Generators — власні унікальні дані тесту, seed за потреби, безпечне очищення, без залежності від порядку чи БД.
-- Tests/UI, API, E2E — AAA, незалежні сценарії, категорії NUnit Smoke/Regression/UI/API/E2E та ID погоджених кейсів; Reporting — генерація/обробка результатів.
+1. Зістав фактичну реалізацію з погодженими DEC, знайди reuse й мінімальний план/ризики. Нові рішення познач Proposed із причиною й обмеженнями; Approved лише після явного погодження.
+2. Збережи NUnit PageTest і API lifecycle; без Reqnroll/hooks/DI migration. Логічні рівні Pages/Components/Action/TestData/Config/Tests уже існують; не перейменовуй заради абстрактної схеми. Ізоляція context, звільнення ресурсів при failure; headless default. API лише за контрактом; own-data cleanup без DB.
+3. Інкрементально онови Project Map при структурній зміні, Decision Memory — при значущому рішенні, Task Memory — при складній/призупиненій роботі. I1/I2/I3 і verification metadata за AGENTS; не познач dirty tree як verified HEAD. Зберігай BR і схвалення незалежно від implementation failure.
+4. Quality Gate: Q1 build, Q2 SDK/NUnit analyzers і targeted dotnet format, Q3 прості архітектурні заборони, Q4 цільові тести. Q5 coverage/Q6 stability/Q7 review потребують окремих доказів; JSON не замінює їх. Документуй обов’язковість/застосовність, відрізняй NOT RUN/BLOCKED/FAILED і нуль тестів. Без нових сервісів/зайвих пакетів. Стабільність — лише цільовий повтор за ризиком, без маскування первинних failures.
+5. CI використовує спільний gate, поточні run profiles і preflight. Збережи workflow_dispatch, browser/workers, site/env/filter, безпечні PR Unit та push guest smoke; не додавай schedule/production. Inputs через env/allowlist, без privileged PR secrets/pull_request_target. Artifact/report/notification не перекриває test exit code; always для діагностики. Не публікуй raw sensitive logs/screenshots/traces. Matrix/API дублювання — лише за потреби, не перебудовуй поточний single job.
+6. Перевір diff, shell/PowerShell/YAML/actionlint, build/static/architecture, безпечні Unit і reporter. Gate перевір на success/failure/blocked/skipped/zero tests/missing TRX; regression reporting локально. Не заявляй remote CI success без запуску. За відсутності SDK/секретів/стенду познач блокер.
 
-async/await, стійкі Locator, auto-waiting, web-first assertions, SOLID/DRY/KISS/YAGNI; без зайвих sleep/retries/абстракцій. Allowlist середовищ, без production; секрети — захищені env/GitHub Secrets/Environments. .gitignore для результатів, секретів, browser state.
+## Approval Gates
 
-## 3. Звітність: простий TRX/XML
+Погодь суттєву архітектуру/runner/packages/report design до реалізації; локальні технічні рішення в погодженому scope — самостійно. Збереження поточного HTML/Telegram, NUnit/PageTest і п’яти скілів погоджене для цього впровадження. Не запускай живі workflows, нотифікації чи бізнес-операції без окремого дозволу.
 
-- Джерело результатів — фактичний TRX (XML); не розробляй власну XML-схему, HTML, Allure чи зовнішній сервер звітності на цьому етапі.
-- Перевір поточний runner: VSTest використовує TRX logger (`dotnet test --logger trx`); для MTP потрібен сумісний TRX reporter та параметри відповідного режиму .NET 10. Не змішуй аргументи VSTest/MTP і не мігруй без потреби.
-- Унікальні каталоги/назви звітів за run/job/browser, наприклад TestResults/; локально й CI. Не перезаписуй результати паралельних запусків. За потреби використовуй screenshot, trace і logs на падіння до закриття контексту; без секретів, cookies чи персональних даних.
-- Парсь TRX без зовнішніх XML-сутностей: total, passed, failed, skipped/інші outcomes, duration. Не подвоюй підрахунок наборів/matrix. Немає звіту — немає вигаданих чисел; 0 тестів не є успіхом.
-- Завжди зберігай початковий exit code тестів. Не перетворюй падіння на success через репортинг/notification; відрізняй failure тестів, build, runner, report upload і cancellation.
+## Output Contract
 
-## 4. GitHub Actions
+Мінімальні інфраструктурні зміни, актуальні Project Map/DEC, gate JSON/summary й локальні логи, фактичні докази, блокери й benchmark-план. Для нового framework один простий net10.0 test project; для наявного збережи три поточні проєкти. TRX/XML — фактичне джерело, наявні HTML/summary/Telegram — погоджені похідні. Не створюй нову XML-схему, Allure чи сервер звітності. Безпечний XML parser без DTD/entities, перевірка counters/zero results, унікальні run paths; primary exit зберігається.
 
-Реалізуй у .github/workflows/ компактний workflow. Основний шлях: checkout → .NET 10 SDK → restore/build → install Playwright browser(s) і системних залежностей за фактичним шляхом згенерованого playwright.ps1/версією пакета → dotnet test з TRX → artifacts → Telegram. Перевір сумісні версії офіційних actions; фіксуй версії, мінімальні дозволи, таймаути.
+### HTML/Telegram reporting — вибірковий контекст
 
-Підтримай:
-- `workflow_dispatch` для ручного запуску; workflow має бути в default branch. Параметри choice/allowlist: environment (лише погоджені TEST/STAGE тощо), browser (Chromium default; Firefox/WebKit/All за потреби), suite (All default, Smoke, Regression, UI, API, E2E), workers (обмежені 1/2/4 або існуючі значення). Вибір параметрів має реально впливати на запуск і фільтри; All не фільтрує тести.
-- PR: build і дозволені smoke без розголошення секретів; push до main — погоджений suite, типово Smoke. Schedule — лише якщо окремо погоджено. Не запускай тестування production; перевір доступність середовища з runner.
-- Не інтерполюй неперевірений ввід у shell. Використовуй allowlist та env; не запускай PR-код з privileged secrets, не використовуй небезпечний pull_request_target для нього. Розмежовуй довірені та fork PR. Не показуй секрети у виводі.
-- Завантажуй TRX та дозволені діагностичні файли через офіційний upload-artifact після success/failure (умова always() для фінальних кроків з коротким timeout); унікальні назви для jobs/browsers, погоджений retention. Отримуй реальний artifact-url; GitHub download потребує авторизації/прав доступу та діє до видалення/expiry. Не роби артефакти публічними.
-- Matrix: браузери для UI/E2E, API один прогін за потреби. Зведи результати, одна нотифікація після всіх jobs. Познач відсутні звіти й статус upload/notification. Скасування/втрата runner можуть унеможливити сповіщення.
+При зміні reporting/Telegram завантаж [погоджений контракт](../../../docs/architecture/reporting-contract.md) від кореня репозиторію (`docs/architecture/reporting-contract.md`), релевантний шаблон і тести. Там збережено повний шаблон, п’ять категорій, 10 сегментів, HTML escaping, статуси, кнопки Download Report/GitHub Actions і обмеження. Для решти задач цей контекст не потрібен. Збереження дизайну й HTML погоджене AI-DEC-003; не надсилай живих повідомлень.
 
-## 5. Telegram — обов'язковий затверджений шаблон
+## Handoff
 
-Надсилай одне повідомлення після дозволеного workflow, незалежно від success/failure, якщо runner і секрети доступні. Telegram Bot API sendMessage, GitHub Secrets TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID (або наявні назви). Не показуй секрети, повні логи чи конфіденційні дані.
+Reviewer отримує scope, DEC, diff, gate/reporting докази, CI ризики й наступну дію за AGENTS. Архітектурну готовність відокремлюй від живої інтеграції й benchmark-ефективності.
 
-Збережи погоджений користувачем формат Premier Online Tests: та сама послідовність блоків, англомовні назви, emoji, жирні заголовки, числові показники, 10-сегментний індикатор, роздільники й дві окремі URL-кнопки. Не замінюй його спрощеним шаблоном. Назва та значення динамічні для кожного проєкту/запуску.
+## Stop Conditions
 
-```text
-🎭 {PROJECT_NAME}   {STATUS_EMOJI} {STATUS}
-{ACTUAL_TEST_TYPES} · Build #{RUN_NUMBER}
+Потрібні перевірки завершено; непогоджене суттєве рішення; небезпечний зовнішній запуск; блокер середовища. Checkpoints B/C — звітність, автоматично продовжуй за відсутності блокерів. Збережи Task Memory перед перериванням.
 
-📅 {DD.MM.YYYY} · {HH:mm}
+## Context Optimization
 
-──────────────────────
-
-🎯 {SUCCESS_RATE}% SUCCESS RATE
-
-{PROGRESS_BAR_10_SEGMENTS}
-
-🧪 {TOTAL} Total tests
-
-🟢 {PASSED} Passed · {PASSED_PCT}%
-🔴 {FAILED} Failed · {FAILED_PCT}%
-🔵 {SKIPPED} Skipped · {SKIPPED_PCT}%
-🟠 {BROKEN} Broken · {BROKEN_PCT}%
-⬜ {NOT_EXECUTED} Not Executed · {NOT_EXECUTED_PCT}%
-
-──────────────────────
-
-⚙️ Run Information
-
-🌿 Branch — {BRANCH}
-🌐 Browser — {BROWSER}
-💻 Environment — {RUNNER_OS} ({TARGET_ENV_IF_KNOWN})
-⏱ Duration — {DURATION}
-
-──────────────────────
-```
-
-Рендер: HTML parse_mode з escape динамічного тексту; жирні значення заголовка, статусу, success rate, total і лічильників; branch/browser — code. Дата/час за погодженим timezone (за замовчуванням Europe/Kyiv). ACTUAL_TEST_TYPES — реально запущені типи, напр. UI · API · E2E; Unit тільки якщо такі тести є. Не підставляй статичні значення з прикладу.
-
-Статус: 🟢 SUCCESS — усі тести passed і виконання успішне; 🟡 WARNING — немає failure, але є skipped/not executed або неповні дані; 🔴 FAILED — є failure/broken чи помилка build/test; ⚪ CANCELLED — скасовано. Не приховуй помилки звітності. Лічильники п'яти категорій взаємовиключні, підтверджені TRX/метаданими runner; Broken — підтверджена технічна помилка тесту, Not Executed — підтверджений незапущений тест, Skipped — підтверджений пропуск. Якщо джерело не розрізняє категорії, не вигадуй розподіл: познач невідоме «—» та поясни обмеження. Total включає всі підтверджені результати, success rate = Passed / Total × 100, частки з точністю до одного десяткового знака без зайвого .0; 0/невідомий total — rate недоступний. Індикатор 10 emoji-сегментів пропорційно підтвердженим результатам (🟩🟥🟦🟧⬜), округлення до 10; точні відсотки лишаються у списку. Контрольний приклад: 72 Passed, 1 Not Executed із 73 = 98.6% та WARNING, 10 зелених сегментів при округленні.
-
-За наявності failed/broken додай короткий блок Failed Tests з ID без повних логів перед останнім роздільником; якщо немає — не додавай. Скорочуй список при ліміті повідомлення, а не основні блоки.
-
-Використовуй reply_markup.inline_keyboard: дві кнопки в окремих рядках, саме «📥 Download Report» (дійсний artifact-url для TRX) та «🔗 GitHub Actions» (дійсний run URL). Не замінюй кнопки текстовими лінками. Якщо TRX/артефакт не створено, явно повідом «Report unavailable», залиш лише дійсну GitHub Actions кнопку; не створюй фальшиве посилання. Авторизація GitHub та строк зберігання залишаються обов'язковими обмеженнями.
-
-Без секретів (напр. fork PR) явно познач пропущене сповіщення. Безпечне JSON-кодування, timeout/retry; помилка Telegram не підміняє статус тестів. Не надсилай тестове повідомлення чи запускай живий workflow без явного дозволу. Не змінюй погоджений дизайн без згоди.
-
-## 6. Реалізація, перевірка та передача
-
-- Виконай точкові зміни; перевір diff, YAML, input → env/filter (actionlint за наявності). .NET 10 build і цільовий smoke лише з дозволом. Не запускай зайву регресію.
-- Перевір success, warning, failed, build failure, 0 tests, missing TRX/artifact, Telegram failure та рендер погодженого шаблону (локально/синтетично чи дозволений CI). Перевір посилання, статус тестів, відсутність витоків. Не заявляй про налаштований GitHub/Telegram без верифікації.
-- Документуй локальний запуск, параметри CI, секрети, звіти у наявних docs (AGENTS.md — за погодженням). У чаті стисло: файли, рішення, результати, обмеження та кроки користувача.
-- Передай архітектуру Automation Test Implementer, зміни — Automation Code Reviewer. Якщо відсутні SDK, runner, тестове середовище чи секрети, повідом конкретний блокер і що можна перевірити локально; не вигадуй успішний запуск.
+DEEP для погодженого впровадження, STANDARD для локальної інфраструктури. Читай лише зміни й залежності; source of truth — код. Project Map орієнтир 1–2k токенів, не копія коду. Не додавай RAG, memory server, router/budget skill чи порожні артефакти. Фактичні токени — лише з телеметрії; benchmark без дорогих повторів до дозволу.

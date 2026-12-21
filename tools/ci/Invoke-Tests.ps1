@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$Profile, [string]$Browser, [string]$Workers, [string]$ResultsDirectory,
+    [string]$Profile, [string]$Browser, [string]$Workers, [string]$ResultsDirectory, [string]$Filter,
+    [switch]$SuiteOnly,
     [switch]$ValidateOnly, [switch]$PlanOnly, [switch]$NoBuild, [switch]$CheckCredentials, [switch]$CheckConnectivity
 )
 $ErrorActionPreference = 'Stop'
@@ -32,6 +33,10 @@ try {
     $Target = $plan.Target
     $Suite = $plan.Suite
     $Browser = $Browser.ToLowerInvariant()
+    if ($Filter) {
+        # Parentheses prevent an OR expression from widening the approved site/suite scope.
+        $plan.Filter = if ($plan.Filter) { "($($plan.Filter))&($Filter)" } else { $Filter }
+    }
     if ($PlanOnly) { $plan | ConvertTo-Json -Depth 4; exit 0 }
 
     if (-not $isCi -and -not $NoBuild -and -not $ValidateOnly) {
@@ -84,6 +89,9 @@ try {
     if ($isCi) {
         $raw = $env:RAW_RESULTS
         if (-not $raw) { throw 'RAW_RESULTS is required in CI.' }
+    } elseif ($SuiteOnly) {
+        if (!$ResultsDirectory) { throw 'ResultsDirectory is required for SuiteOnly.' }
+        $raw = $ResultsDirectory
     } else {
         $base = if ($ResultsDirectory) { $ResultsDirectory } else { 'results/local' }
         $runId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
@@ -97,7 +105,7 @@ try {
     & dotnet @arguments *> "$raw/suite.console.log"
     $suiteCode = $LASTEXITCODE
     Write-Output "Selected suite completed with exit code $suiteCode. Raw console remains local."
-    if ($isCi) { exit $suiteCode }
+    if ($isCi -or $SuiteOnly) { exit $suiteCode }
 
     New-Item -ItemType Directory -Force -Path "$raw/reporter" | Out-Null
     & dotnet test tools/TestReporting.Tests/TestReporting.Tests.csproj --no-build --no-restore --logger 'trx;LogFileName=reporter.trx' --results-directory "$raw/reporter" *> "$raw/reporter.console.log"

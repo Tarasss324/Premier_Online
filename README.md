@@ -148,3 +148,18 @@ REPORT_PROFILE=trx TELEGRAM_SUMMARY_PATH=path/to/telegram-summary.json \
 Попередні `generate`, `publish` та legacy Telegram formatter збережено для сумісності; локальна генерація HTML з попереднього розділу працює як раніше. Workflow генерує автономний HTML для завантаження та не виконує Pages publication; `PUBLISH_TEST_REPORTS` більше не вмикає автоматичну публікацію в ньому. Новий HTML-сервер не додавався. Виклик `publish` потребує окремого дозволу й налаштування TEST_REPORTS_REPOSITORY/TEST_REPORTS_PAGES_TOKEN, як і раніше.
 
 Докази локальної перевірки та відомі обмеження: [workflow-update.md](docs/architecture/workflow-update.md).
+
+## AI Infrastructure і спільний Quality Gate
+
+Глобальні правила — [AGENTS.md](AGENTS.md), навігація — [Project Map](docs/project-map.md), погодження — [Decision Memory](docs/decisions.md). Functional Memory лишається у docs/analysis; нові копії вимог не створюються. Збережено NUnit/PageTest і **HTML/Telegram reporting**.
+
+```sh
+scripts/quality-gate.sh --phase build
+scripts/quality-gate.sh --mode STANDARD --allow-tests
+scripts/quality-gate.sh --allow-tests --filter 'FullyQualifiedName~ConfigurationTests'
+python3 scripts/test-quality-gate.py
+```
+
+Потрібні Bash, PowerShell 7, .NET 10 і Git. За замовчуванням Unit; без --allow-tests виконання тестів BLOCKED. Зовнішні профілі потребують погодженого запуску, WordPress/Finmore також --allow-operations. Поточний workflow використовує gate для build/test, зберігаючи profile/browser/workers, preflight, HTML/summary і Telegram. Reporter tests виконуються gate один раз; legacy runner лишається доступним.
+
+[Контракт gate](docs/architecture/quality-gate.md): JSON/summary і окремі локальні logs/TRX, статуси Q1–Q7, exit codes та часткові phases. Автоматизований Passing не означає погодження ручного coverage/stability/review. [Benchmark-план](docs/architecture/ai-infrastructure-benchmark.md) ще не є виміряною економією.

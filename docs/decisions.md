@@ -1,0 +1,23 @@
+---
+schema_version: 1
+approval_status: Approved
+verification_status: VALID
+last_verified_commit: dd86d2caad00660c93e9c92bef6f550de460b359
+last_verified_at: 2026-12-21
+verification_scope: "Local working-tree review 2026-12-21; see docs/architecture/ai-infrastructure-review.md; not a verified HEAD or remote CI"
+sources: [AGENTS.md, Config/sites.json, Config/run-profiles.json]
+shared_dependencies: [TestProject.csproj, tools/ci/Test-RunPlan.psm1]
+---
+# Decision Memory
+
+Статус рішення (Proposed/Approved/Superseded) незалежний від verification. Джерело нових погоджень — поточний діалог, CHECKPOINT A і відповіді користувача «1. так / 2. оптимізуй / 3. так, зафіксуй HTML/Telegram reporting».
+
+| ID | Статус | Рішення, причина та обмеження |
+|---|---|---|
+| AI-DEC-001 | Approved | Зберегти C#/.NET 10, NUnit/VSTest, Playwright PageTest і API lifecycle; без Reqnroll/DI migration. Мінімальний scope, збереження працездатності. Замінює припущення вкладеного master prompt про BDD/hooks. |
+| AI-DEC-002 | Approved | Оптимізувати наявні скіли, зберегти Designer і окреме погодження кейсів; не створювати новий скіл. Нормалізувати Analyzer/Reviewer paths. |
+| AI-DEC-003 | Approved | Зберегти **HTML/Telegram reporting**: TRX/XML → поточні HTML/summary/Telegram, незмінний дизайн і кнопки. Gate JSON — окремий службовий результат. Попередню загальну заборону HTML у AGENTS замінено цим рішенням. |
+| AI-DEC-004 | Approved | Реалізувати сім механізмів через AGENTS/Skills/Markdown/Git і один gate для macOS/Linux з reuse PowerShell runner. Поточні profile/browser/workers й захисти CI зберігаються. Погоджений мінімальний план CHECKPOINT A. |
+| AI-DEC-005 | Approved | Functional Memory лишається у docs/analysis/<feature>/, не дублюється в requirements/test-design; додаються Project Map, Decision і Task Memory. |
+
+Не переносити approval сценарію на операційний дозвіл. Зовнішні workflows/Telegram/production, нові бізнес-сценарії та дорогі benchmark-прогони цим впровадженням не дозволені. Фактичний remote CI потребує окремої перевірки.

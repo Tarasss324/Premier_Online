@@ -114,10 +114,10 @@ jobs:
       - name: Build tests and existing reporter
         id: build
         run: |
-          dotnet restore TestProject.csproj
-          dotnet build TestProject.csproj --no-restore
-          dotnet restore tools/TestReporting.Tests/TestReporting.Tests.csproj
-          dotnet build tools/TestReporting.Tests/TestReporting.Tests.csproj --no-restore
+          scripts/quality-gate.sh --mode STANDARD --phase build --output "$RUNNER_TEMP/quality-gate"
+      - name: Quality gate offline contract tests
+        id: gate_contracts
+        run: python3 scripts/test-quality-gate.py
       - name: Install selected browser
         id: browser
         if: needs.prepare.outputs.needs_browser == 'true'
@@ -126,36 +126,29 @@ jobs:
       - name: PR unit tests / main safe smoke (no secrets)
         id: safe
         if: github.event_name != 'workflow_dispatch'
-        shell: pwsh
-        run: ./tools/ci/Invoke-Tests.ps1
+        shell: bash
+        run: scripts/quality-gate.sh --mode STANDARD --phase test --allow-tests --output "$RUNNER_TEMP/quality-gate"
       - name: Selected manual suite, including Finmore
         id: live
         if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
-        shell: pwsh
+        shell: bash
         env:
           WP_USER: ${{ inputs.profile == 'WordPress-All' && secrets.WP_USER || '' }}
           WP_APP_PASSWORD: ${{ inputs.profile == 'WordPress-All' && secrets.WP_APP_PASSWORD || '' }}
           FINMORE_USER_EMAIL: ${{ startsWith(inputs.profile, 'Finmore-') && secrets.FINMORE_USER_EMAIL || '' }}
           FINMORE_USER_PASSWORD: ${{ startsWith(inputs.profile, 'Finmore-') && secrets.FINMORE_USER_PASSWORD || '' }}
           FINMORE_ABSENT_EMAIL: ${{ startsWith(inputs.profile, 'Finmore-') && vars.FINMORE_ABSENT_EMAIL || '' }}
-        run: ./tools/ci/Invoke-Tests.ps1
-      - name: Reporter regression tests
-        id: reporter_tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.browser.outcome != 'failure' }}
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "$env:RAW_RESULTS/reporter" | Out-Null
-          & dotnet test tools/TestReporting.Tests/TestReporting.Tests.csproj --no-build --no-restore --logger 'trx;LogFileName=reporter.trx' --results-directory "$env:RAW_RESULTS/reporter" *> "$env:RAW_RESULTS/reporter.console.log"
-          $code = $LASTEXITCODE
-          Write-Output "Reporter tests completed with exit code $code."
-          exit $code
+        run: >-
+          scripts/quality-gate.sh --mode STANDARD --phase test --allow-tests --allow-operations
+          --profile "$INPUT_PROFILE" --browser "$INPUT_BROWSER" --workers "$INPUT_WORKERS"
+          --output "$RUNNER_TEMP/quality-gate"
       - name: Summarize actual results and generate safe HTML report
         id: report
         if: ${{ always() && steps.build.outcome == 'success' && steps.browser.outcome != 'failure' }}
         timeout-minutes: 2
         env:
-          SUITE_OUTCOME: ${{ github.event_name == 'workflow_dispatch' && steps.live.outcome || steps.safe.outcome }}
-          REPORTER_OUTCOME: ${{ steps.reporter_tests.outcome }}
+          SUITE_OUTCOME: ${{ steps.live.outputs.suite_outcome || steps.safe.outputs.suite_outcome || 'skipped' }}
+          REPORTER_OUTCOME: ${{ steps.live.outputs.reporter_outcome || steps.safe.outputs.reporter_outcome || 'skipped' }}
           TEST_RUN_STARTED_AT: ${{ steps.started.outputs.at }}
         shell: pwsh
         run: dotnet run --no-build --project tools/TestReporting/TestReporting.csproj -- workflow-report "$env:RAW_RESULTS" "$env:PUBLIC_RESULTS"
@@ -168,8 +161,8 @@ jobs:
           SDK_OUTCOME: ${{ steps.sdk.outcome }}
           BUILD_OUTCOME: ${{ steps.build.outcome }}
           BROWSER_OUTCOME: ${{ steps.browser.outcome }}
-          SUITE_OUTCOME: ${{ github.event_name == 'workflow_dispatch' && steps.live.outcome || steps.safe.outcome }}
-          REPORTER_OUTCOME: ${{ steps.reporter_tests.outcome }}
+          SUITE_OUTCOME: ${{ steps.live.outputs.suite_outcome || steps.safe.outputs.suite_outcome || 'skipped' }}
+          REPORTER_OUTCOME: ${{ steps.live.outputs.reporter_outcome || steps.safe.outputs.reporter_outcome || 'skipped' }}
           PREFLIGHT_STATUS_PATH: ${{ env.RAW_RESULTS }}/preflight.json
           TEST_RUN_STARTED_AT: ${{ steps.started.outputs.at }}
         run: |
@@ -207,6 +200,18 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Upload quality gate summaries
+        if: always()
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-gate-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          path: |
+            ${{ runner.temp }}/quality-gate/**/quality-gate.json
+            ${{ runner.temp }}/quality-gate/**/summary.txt
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Save safe execution diagnostics
         if: always()
         shell: pwsh
@@ -214,7 +219,7 @@ jobs:
           POLICY_OUTCOME: ${{ needs.prepare.result }}
           CREDENTIALS_OUTCOME: ${{ steps.credentials.outcome }}
           BUILD_OUTCOME: ${{ steps.build.outcome }}
-          SUITE_OUTCOME: ${{ github.event_name == 'workflow_dispatch' && steps.live.outcome || steps.safe.outcome }}
+          SUITE_OUTCOME: ${{ steps.live.outputs.suite_outcome || steps.safe.outputs.suite_outcome || 'skipped' }}
           REPORT_OUTCOME: ${{ steps.report.outcome }}
         run: |
           @{
